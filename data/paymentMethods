@@ -1,0 +1,8 @@
+// Catálogo de modalidades de pago de Mora.
+export const PAYMENT_METHODS = [
+  { id: 'cash_full', type: 'cash', name: 'Pago de contado', icon: '💵', explanation: 'Pagas el valor completo una sola vez.', fields: [] },
+  { id: 'store_installments_with_interest', type: 'store_installments', name: 'Cuotas de tienda con intereses', icon: '🏬', explanation: 'La tienda divide el pago y cobra intereses.', fields: ['installmentCount', 'interestType', 'monthlyRate'] },
+  { id: 'store_installments_no_interest', type: 'store_installments', name: 'Cuotas de tienda sin intereses', icon: '🛍️', explanation: 'El valor de la compra se divide entre las cuotas, sin intereses.', fields: ['installmentCount'] },
+  { id: 'credit_card', type: 'credit_card', name: 'Tarjeta de crédito', icon: '💳', explanation: 'Elige entre saldo rotativo del mes o compra diferida.', fields: ['cardMode'] },
+  { id: 'personal_loan', type: 'personal_loan', name: 'Préstamo personal o informal', icon: '🤝', explanation: 'Compara un préstamo de una entidad o un acuerdo directo con otra persona, usando las condiciones que te hayan informado.', fields: ['loanKind', 'loanMode'] },
+];

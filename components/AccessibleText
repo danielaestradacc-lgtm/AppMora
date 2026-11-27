@@ -1,0 +1,23 @@
+// Texto compartido: respeta las preferencias de tamaño y contraste de Mora.
+import React from 'react';
+import { Text as NativeText, StyleSheet } from 'react-native';
+import { useMora } from '../context/MoraStore';
+
+export default function AccessibleText({ style, children, ...props }) {
+  const { profile } = useMora();
+  const settings = profile?.accessibility || {};
+  const multiplier = settings.fontSize === 'large' ? 1.2 : settings.fontSize === 'small' ? 0.9 : 1;
+  const flattened = StyleSheet.flatten(style) || {};
+  const highContrast = Boolean(settings.highContrast);
+  const originalColor = flattened.color;
+  const contrastColor = highContrast
+    ? (originalColor && ['#FFFFFF', '#ffffff', 'white'].includes(originalColor) ? '#FFFFFF' : '#111111')
+    : undefined;
+  const scaledStyle = [
+    style,
+    multiplier !== 1 && flattened.fontSize ? { fontSize: flattened.fontSize * multiplier } : null,
+    multiplier !== 1 && flattened.lineHeight ? { lineHeight: flattened.lineHeight * multiplier } : null,
+    highContrast ? { color: contrastColor } : null,
+  ];
+  return <NativeText {...props} style={scaledStyle}>{children}</NativeText>;
+}

@@ -1,0 +1,269 @@
+// screens/ProfileScreen.js
+import AccessibleText from '../components/AccessibleText';
+import AccessibleTextInput from '../components/AccessibleTextInput';
+import React, { useState } from 'react';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
+import ScreenLayout from '../components/ScreenLayout';
+import PrimaryButton from '../components/PrimaryButton';
+import { useMora } from '../context/MoraStore';
+import { COLORS } from '../theme/colors';
+
+const AVATAR_IMAGES = [
+  require('../assets/mora_avatar_1.png'),
+  require('../assets/mora_avatar_2.png'),
+  require('../assets/mora_avatar_3.png'),
+  require('../assets/mora_avatar_4.png'),
+];
+const AVATAR_LABELS = ['Mora clásica', 'Mora divertida', 'Mora intelectual', 'Mora enamorada'];
+
+const BUDGET_FIELDS = [
+  { key: 'daily', label: 'Presupuesto diario (COP)' },
+  { key: 'weekly', label: 'Presupuesto semanal (COP)' },
+  { key: 'monthly', label: 'Presupuesto mensual (COP)' },
+  { key: 'annual', label: 'Presupuesto anual (COP)' },
+];
+
+export default function ProfileScreen({ navigation }) {
+  const { profile, updateProfile } = useMora();
+  const name = profile?.name ?? '';
+  const budgets = profile?.budgets ?? {};
+  const extraMargin = profile?.extraMargin ?? '';
+  const avatarId = String(profile?.avatarId ?? '1');
+  const avatarIndex = ['1', '2', '3', '4'].includes(avatarId) ? Number(avatarId) - 1 : 0;
+  const [touched, setTouched] = useState({});
+  const referenceBudget = profile?.budgetReference || 'daily';
+  const marginPeriod = profile?.extraMarginPeriod || 'monthly';
+  const periods = [{ key: 'daily', label: 'Diario' }, { key: 'weekly', label: 'Semanal' }, { key: 'monthly', label: 'Mensual' }, { key: 'annual', label: 'Anual' }];
+
+  function updateBudget(key, value) {
+    updateProfile({ budgets: { [key]: value }, budgetReference: key });
+  }
+
+  function calculateOtherBudgets() {
+    const source = Number(String(budgets[referenceBudget] ?? '').trim().replace(',', '.'));
+    if (!Number.isFinite(source) || source <= 0) {
+      setTouched((current) => ({ ...current, [referenceBudget]: true }));
+      return;
+    }
+    const converted = {
+      daily: {
+        daily: source, weekly: source * 7, monthly: source * 30, annual: source * 365,
+      },
+      weekly: {
+        daily: source / 7, weekly: source, monthly: source * 30 / 7, annual: source * 52,
+      },
+      monthly: {
+        daily: source / 30, weekly: source * 7 / 30, monthly: source, annual: source * 12,
+      },
+      annual: {
+        daily: source / 365, weekly: source / 52, monthly: source / 12, annual: source,
+      },
+    }[referenceBudget];
+    const formatted = Object.fromEntries(
+      Object.entries(converted).map(([key, value]) => [key, String(Math.round(value))])
+    );
+    updateProfile({ budgets: formatted, budgetReference: referenceBudget });
+  }
+
+  return (
+    <ScreenLayout title="Perfil" navigation={navigation}>
+
+      <View style={styles.card}>
+        <AccessibleText style={styles.sectionTitle}>Perfil</AccessibleText>
+        <View style={styles.identityRow}>
+          <View style={styles.avatarColumn}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Cambiar foto de perfil. Actual: ${AVATAR_LABELS[avatarIndex]}`}
+              accessibilityHint="Pulsa para pasar a la siguiente imagen."
+              onPress={() => updateProfile({ avatarId: String((avatarIndex + 1) % AVATAR_IMAGES.length + 1) })}
+              style={({ pressed }) => [styles.avatar, pressed && styles.pressed]}
+            >
+              <Image source={AVATAR_IMAGES[avatarIndex]} style={styles.avatarImage} resizeMode="contain" />
+            </Pressable>
+            <AccessibleText style={styles.avatarCaption}>Foto</AccessibleText>
+          </View>
+          <View style={styles.nameArea}>
+            <AccessibleText style={styles.label}>Nombre (opcional)</AccessibleText>
+            <AccessibleTextInput
+              accessibilityLabel="Nombre opcional"
+              placeholder="Escribe un nombre"
+              placeholderTextColor={COLORS.ink}
+              value={String(name)}
+              onChangeText={(value) => updateProfile({ name: value })}
+              style={styles.input}
+              returnKeyType="done"
+            />
+          </View>
+        </View>
+
+      </View>
+
+      <View style={styles.card}>
+        <AccessibleText style={styles.sectionTitle}>Moneda</AccessibleText>
+        <View style={styles.currencyRow}>
+          <View style={styles.currencyText}>
+            <AccessibleText style={styles.label}>Pesos colombianos (COP)</AccessibleText>
+          </View>
+          <AccessibleText style={styles.lockedTag}>Fija</AccessibleText>
+        </View>
+      </View>
+
+      <View style={styles.card}>
+        <View style={styles.budgetHeading}>
+          <AccessibleText style={[styles.sectionTitle, styles.budgetTitle]}>Presupuestos de referencia</AccessibleText>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Ayuda para completar presupuestos"
+            onPress={() => navigation.go('learn')}
+            style={({ pressed }) => [styles.infoButton, pressed && styles.pressed]}
+          >
+            <AccessibleText style={styles.infoButtonText}>ⓘ Ayuda</AccessibleText>
+          </Pressable>
+        </View>
+        <AccessibleText style={styles.helper}>Elige un periodo y escribe tu presupuesto.</AccessibleText>
+        <View style={styles.periodRow}>
+          {periods.map((period) => (
+            <Pressable key={period.key} accessibilityRole="button" accessibilityState={{ selected: referenceBudget === period.key }}
+              onPress={() => updateProfile({ budgetReference: period.key })}
+              style={[styles.periodButton, referenceBudget === period.key && styles.periodButtonSelected]}>
+              <AccessibleText style={[styles.periodText, referenceBudget === period.key && styles.periodTextSelected]}>{period.label}</AccessibleText>
+            </Pressable>
+          ))}
+        </View>
+        <View style={styles.field}>
+          <AccessibleText style={styles.label}>Presupuesto {periods.find((p) => p.key === referenceBudget)?.label.toLowerCase()}</AccessibleText>
+          <AccessibleTextInput accessibilityLabel="Presupuesto elegido" placeholder="Escribe un valor" placeholderTextColor={COLORS.ink}
+            value={String(budgets[referenceBudget] ?? '')}
+            onChangeText={(value) => updateProfile({ budgets: { [referenceBudget]: value.replace(/\D/g, '') } })}
+            keyboardType="decimal-pad" style={styles.input} />
+        </View>
+        <View style={styles.autoBox}>
+          <PrimaryButton label="Calcular" variant="secondary" onPress={calculateOtherBudgets} />
+          <AccessibleText style={styles.label}>Tus presupuestos</AccessibleText>
+          {BUDGET_FIELDS.map(({ key, label }) => (
+            <View key={key} style={styles.resultRow}>
+              <AccessibleText style={styles.helper}>{label.replace(' (COP)', '')}</AccessibleText>
+              <AccessibleText style={styles.label}>{budgets[key] ? `$${Number(String(budgets[key]).replace(',', '.')).toLocaleString('es-CO')} ` : '—'}</AccessibleText>
+            </View>
+          ))}
+          <AccessibleText style={styles.note}>Usamos 7 días por semana, 30 por mes y 365 por año.</AccessibleText>
+        </View>
+      </View>
+
+      <View style={styles.marginCard}>
+        <AccessibleText style={styles.sectionTitle}>Margen extra</AccessibleText>
+        <AccessibleText style={styles.helper}>Dinero extra para imprevistos.</AccessibleText>
+        <View style={styles.periodRow}>
+          {periods.map((period) => (
+            <Pressable key={period.key} accessibilityRole="button" accessibilityState={{ selected: marginPeriod === period.key }}
+              onPress={() => updateProfile({ extraMarginPeriod: period.key })}
+              style={[styles.periodButton, marginPeriod === period.key && styles.periodButtonSelected]}>
+              <AccessibleText style={[styles.periodText, marginPeriod === period.key && styles.periodTextSelected]}>{period.label}</AccessibleText>
+            </Pressable>
+          ))}
+        </View>
+        <AccessibleText style={styles.label}>Margen {periods.find((p) => p.key === marginPeriod)?.label.toLowerCase()}</AccessibleText>
+        <AccessibleTextInput accessibilityLabel="Margen extra" placeholder="Escribe un valor" placeholderTextColor={COLORS.ink}
+          value={String(profile?.extraMarginInput ?? extraMargin)}
+          onChangeText={(value) => updateProfile({ extraMarginInput: value.replace(/\D/g, '') })}
+          keyboardType="decimal-pad" style={styles.input} />
+        <PrimaryButton label="Calcular margen" variant="secondary" onPress={() => {
+          const amount = Number(String(profile?.extraMarginInput ?? extraMargin).replace(',', '.'));
+          if (!Number.isFinite(amount) || amount < 0) return;
+          const factor = { daily: 30, weekly: 30 / 7, monthly: 1, annual: 1 / 12 }[marginPeriod];
+          const monthly = amount * factor;
+          const values = { daily: monthly / 30, weekly: monthly * 7 / 30, monthly, annual: monthly * 12 };
+          updateProfile({ extraMargin: String(Math.round(monthly)), extraMargins: Object.fromEntries(Object.entries(values).map(([k,v]) => [k, String(Math.round(v))])) });
+        }} />
+        <AccessibleText style={styles.note}>El margen se calcula para los cuatro periodos.</AccessibleText>
+      </View>
+
+
+      <PrimaryButton label="Ayuda para completar el perfil" variant="secondary" onPress={() => navigation.go('learn')} />
+
+    </ScreenLayout>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    padding: 16,
+    gap: 12,
+    borderRadius: 16,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.softPurple,
+  },
+  marginCard: {
+    padding: 16,
+    gap: 12,
+    borderRadius: 16,
+    backgroundColor: COLORS.background,
+    borderWidth: 2,
+    borderColor: COLORS.purple,
+  },
+  sectionTitle: { color: COLORS.ink, fontSize: 19, lineHeight: 25, fontWeight: '700' },
+  identityRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  avatar: {
+    width: 60,
+    height: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: COLORS.purple,
+    borderRadius: 12,
+    backgroundColor: COLORS.background,
+  },
+  avatarImage: { width: 48, height: 48, maxWidth: '100%', maxHeight: '100%' },
+  avatarColumn: { alignItems: 'center', gap: 4 },
+  avatarNumber: { position: 'absolute', right: -5, bottom: -5, minWidth: 23, height: 23, borderRadius: 12, backgroundColor: COLORS.deepPurple, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: COLORS.white },
+  avatarNumberText: { color: COLORS.white, fontSize: 12, fontWeight: '700' },
+  avatarCaption: { color: COLORS.ink, fontSize: 11 },
+  avatarPicker: { gap: 8 },
+  avatarChoices: { flexDirection: 'row', gap: 9 },
+  avatarChoice: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: COLORS.softPurple, backgroundColor: COLORS.white },
+  avatarChoiceSelected: { backgroundColor: COLORS.softPurple, borderWidth: 2, borderColor: COLORS.deepPurple },
+  avatarChoiceText: { color: COLORS.ink, fontSize: 16, fontWeight: '700' },
+  avatarChoiceTextSelected: { color: COLORS.deepPurple },
+  nameArea: { flex: 1, gap: 7 },
+  currencyRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  currencyText: { flex: 1, gap: 4 },
+  lockedTag: { color: COLORS.deepPurple, backgroundColor: COLORS.softPurple, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, fontSize: 13, fontWeight: '700' },
+  label: { color: COLORS.ink, fontSize: 15, lineHeight: 21, fontWeight: '700' },
+  labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  required: { color: COLORS.deepPurple, fontSize: 12, fontWeight: '700' },
+  input: {
+    minHeight: 48,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: COLORS.softPurple,
+    borderRadius: 10,
+    color: COLORS.ink,
+    backgroundColor: COLORS.white,
+    fontSize: 16,
+  },
+  inputError: { borderColor: COLORS.deepPurple, borderWidth: 2 },
+  errorText: { color: COLORS.deepPurple, fontSize: 13, fontWeight: '700' },
+  helper: { color: COLORS.ink, fontSize: 16, lineHeight: 24 },
+  note: { color: COLORS.deepPurple, fontSize: 15, lineHeight: 22 },
+  autoBox: { gap: 9, padding: 12, borderRadius: 10, backgroundColor: COLORS.background },
+  budgetHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  periodRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  periodButton: { flexGrow: 1, flexBasis: '22%', minHeight: 42, paddingHorizontal: 8, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: COLORS.softPurple, backgroundColor: COLORS.white },
+  periodButtonSelected: { backgroundColor: COLORS.softPurple, borderWidth: 2, borderColor: COLORS.deepPurple },
+  periodText: { color: COLORS.ink, fontSize: 13, fontWeight: '600' },
+  periodTextSelected: { color: COLORS.deepPurple, fontWeight: '700' },
+  resultRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  budgetTitle: { flex: 1 },
+  infoButton: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 10, backgroundColor: COLORS.softPurple },
+  infoButtonText: { color: COLORS.ink, fontSize: 14, fontWeight: '700' },
+  pressed: { opacity: 0.75 },
+  field: { gap: 7 },
+  settingChoice: { flex: 1, minHeight: 48, paddingHorizontal: 8, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: COLORS.softPurple, backgroundColor: COLORS.white },
+  settingRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: COLORS.softPurple },
+  settingCopy: { flex: 1, gap: 3 },
+  settingStatus: { color: COLORS.deepPurple, fontSize: 13, fontWeight: '700' },
+  footer: { color: COLORS.ink, fontSize: 13, lineHeight: 19, textAlign: 'center' },
+});

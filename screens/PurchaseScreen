@@ -1,0 +1,250 @@
+// screens/PurchaseScreen.js
+// Lista de compras compartida y persistente mediante MoraStore + AsyncStorage.
+import React, { useState } from 'react';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import AccessibleText from '../components/AccessibleText';
+import AccessibleTextInput from '../components/AccessibleTextInput';
+import ScreenLayout from '../components/ScreenLayout';
+import InfoCard from '../components/InfoCard';
+import PrimaryButton from '../components/PrimaryButton';
+import { COLORS } from '../theme/colors';
+import { useMora } from '../context/MoraStore';
+
+const PURCHASE_CATEGORIES = [
+  { id: 'food', label: 'Alimentación', icon: '🍎' },
+  { id: 'transport', label: 'Transporte', icon: '🚌' },
+  { id: 'study', label: 'Estudio', icon: '📚' },
+  { id: 'shopping', label: 'Compras', icon: '🛍️' },
+  { id: 'other', label: 'Otros', icon: '✨' },
+];
+
+const STATUS_CHOICES = [
+  { label: 'Ya lo compré', purchased: true },
+  { label: 'Todavía no lo compré', purchased: false },
+];
+
+function formatCop(amount) {
+  return `COP ${new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 }).format(Number(amount) || 0)}`;
+}
+
+export default function PurchaseScreen({ navigation }) {
+  const { purchases, addPurchase, updatePurchase, deletePurchase } = useMora();
+  const [name, setName] = useState('');
+  const [amountText, setAmountText] = useState('');
+  const [purchased, setPurchased] = useState(false);
+  const [category, setCategory] = useState('other');
+  const [errors, setErrors] = useState({});
+  const [editingId, setEditingId] = useState(null);
+
+  function handleAddPurchase() {
+    const cleanName = name.trim();
+    const amountIsValid = /^\d+$/.test(amountText)
+      && Number.isSafeInteger(Number(amountText))
+      && Number(amountText) > 0;
+    const nextErrors = {};
+    if (!cleanName) nextErrors.name = 'Escribe el nombre del producto.';
+    if (!amountIsValid) nextErrors.amount = 'Ingresa un monto válido en pesos, usando solo números.';
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
+
+    const categoryData = PURCHASE_CATEGORIES.find((item) => item.id === category) || PURCHASE_CATEGORIES[4];
+    const purchaseData = { name: cleanName, amount: Number(amountText), purchased, category: categoryData.id, icon: categoryData.icon };
+    if (editingId) updatePurchase(editingId, purchaseData);
+    else addPurchase(purchaseData);
+    setEditingId(null);
+    setName('');
+    setAmountText('');
+    setPurchased(false);
+    setCategory('other');
+    setErrors({});
+  }
+
+  function startEditing(record) {
+    if (record.purchased) return;
+    setEditingId(record.id);
+    setName(record.name || '');
+    setAmountText(String(record.amount ?? ''));
+    setPurchased(Boolean(record.purchased));
+    setCategory(record.category || PURCHASE_CATEGORIES.find((item) => item.icon === record.icon)?.id || 'other');
+    setErrors({});
+  }
+
+  function cancelEditing() {
+    setEditingId(null);
+    setName('');
+    setAmountText('');
+    setPurchased(false);
+    setCategory('other');
+    setErrors({});
+  }
+
+  function confirmDelete(record) {
+    Alert.alert(
+      '¿Eliminar esta compra?',
+      `Se eliminarán “${record.name}” y las modalidades de pago que tenga guardadas. Esta acción no se puede deshacer.`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Eliminar', style: 'destructive', onPress: () => {
+          if (editingId === record.id) cancelEditing();
+          deletePurchase(record.id);
+        } },
+      ]
+    );
+  }
+
+  return (
+    <ScreenLayout title="Mis deseos de compra" navigation={navigation}>
+      <InfoCard title="Tus deseos de compra">
+        Agrega varios productos con su valor y estado. La lista se guarda en este dispositivo y seguirá disponible cuando regreses a la aplicación.
+      </InfoCard>
+
+      <View style={styles.section}>
+        <AccessibleText style={styles.sectionTitle}>{editingId ? 'Editar compra' : 'Agregar un producto'}</AccessibleText>
+        <AccessibleText style={styles.label}>Nombre del producto *</AccessibleText>
+        <AccessibleTextInput
+          accessibilityLabel="Nombre del producto"
+          value={name}
+          onChangeText={(value) => { setName(value); if (errors.name) setErrors((current) => ({ ...current, name: undefined })); }}
+          placeholder="Ejemplo: cuaderno"
+          placeholderTextColor={COLORS.ink}
+          style={[styles.input, errors.name && styles.inputError]}
+          maxLength={80}
+          returnKeyType="next"
+        />
+        {errors.name ? <AccessibleText style={styles.errorText}>{errors.name}</AccessibleText> : null}
+
+        <AccessibleText style={styles.label}>Valor en COP *</AccessibleText>
+        <AccessibleText style={styles.helper}>Escribe solo números, sin puntos, comas ni símbolos.</AccessibleText>
+        <AccessibleTextInput
+          accessibilityLabel="Valor en pesos colombianos"
+          value={amountText}
+          onChangeText={(value) => { setAmountText(value); if (errors.amount) setErrors((current) => ({ ...current, amount: undefined })); }}
+          placeholder="Ejemplo: 25000"
+          placeholderTextColor={COLORS.ink}
+          style={[styles.input, errors.amount && styles.inputError]}
+          keyboardType="numeric"
+          maxLength={15}
+        />
+        {errors.amount ? <AccessibleText style={styles.errorText}>{errors.amount}</AccessibleText> : null}
+
+        <AccessibleText style={styles.label}>Estado de compra *</AccessibleText>
+        <View style={styles.choiceGroup}>
+          {STATUS_CHOICES.map((choice) => {
+            const selected = purchased === choice.purchased;
+            return (
+              <Pressable key={choice.label} accessibilityRole="button" accessibilityState={{ selected }}
+                onPress={() => setPurchased(choice.purchased)} style={[styles.choice, selected && styles.selectedChoice]}>
+                <AccessibleText style={[styles.choiceText, selected && styles.selectedChoiceText]}>{choice.label}</AccessibleText>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <AccessibleText style={styles.label}>Categoría de tu compra</AccessibleText>
+        <View style={styles.categoryGrid}>
+          {PURCHASE_CATEGORIES.map((item) => {
+            const selected = category === item.id;
+            return <Pressable key={item.id} accessibilityRole="radio" accessibilityState={{ selected }} onPress={() => setCategory(item.id)} style={[styles.categoryChoice, selected && styles.categoryChoiceSelected]}>
+              <AccessibleText style={styles.categoryEmoji}>{item.icon}</AccessibleText>
+              <AccessibleText style={[styles.categoryLabel, selected && styles.categoryLabelSelected]}>{item.label}</AccessibleText>
+            </Pressable>;
+          })}
+        </View>
+        <PrimaryButton label={editingId ? "Guardar cambios" : "Agregar a la lista"} onPress={handleAddPurchase} />
+        {editingId ? <Pressable accessibilityRole="button" onPress={cancelEditing} style={styles.cancelEditButton}><AccessibleText style={styles.clearIconText}>Cancelar edición</AccessibleText></Pressable> : null}
+      </View>
+
+      <View style={styles.section}>
+        <AccessibleText style={styles.sectionTitle}>Mis deseos de compra ({purchases.length})</AccessibleText>
+        {purchases.length === 0 ? (
+          <AccessibleText style={styles.emptyText}>Todavía no agregas productos. Aquí aparecerán tus compras guardadas.</AccessibleText>
+        ) : purchases.map((record) => (
+          <View key={record.id} style={styles.recordCard}>
+            <AccessibleText style={styles.recordIcon}>{record.icon || '✨'}</AccessibleText>
+            <View style={styles.recordDetails}>
+              <AccessibleText style={styles.recordName}>{record.name}</AccessibleText>
+              <AccessibleText style={styles.recordAmount}>{formatCop(record.amount)}</AccessibleText>
+              <AccessibleText style={styles.statusText}>{record.purchased ? 'Ya lo compré' : 'Todavía no lo compré'}</AccessibleText>
+              {record.options?.length ? <AccessibleText style={styles.statusText}>{record.options.length} modalidad(es) configurada(s)</AccessibleText> : null}
+            </View>
+            <View style={styles.recordActions}>
+              {!record.purchased ? (
+                <Pressable accessibilityRole="button" accessibilityLabel={`Editar ${record.name}`} onPress={() => startEditing(record)} style={styles.deleteButton}>
+                  <AccessibleText style={styles.clearIconText}>Editar</AccessibleText>
+                </Pressable>
+              ) : null}
+              <Pressable accessibilityRole="button" accessibilityLabel={`Eliminar ${record.name}`} onPress={() => confirmDelete(record)} style={styles.deleteButton}>
+                <AccessibleText style={styles.clearIconText}>Eliminar</AccessibleText>
+              </Pressable>
+            </View>
+          </View>
+        ))}
+      </View>
+    </ScreenLayout>
+  );
+}
+
+const styles = StyleSheet.create({
+  section: {
+    gap: 12,
+    padding: 16,
+    borderRadius: 14,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.softPurple,
+  },
+  categoryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  categoryChoice: { minWidth: '30%', flexGrow: 1, alignItems: 'center', gap: 5, paddingVertical: 11, paddingHorizontal: 8, borderWidth: 1, borderColor: COLORS.softPurple, borderRadius: 11, backgroundColor: COLORS.white },
+  categoryChoiceSelected: { borderWidth: 2, borderColor: COLORS.deepPurple, backgroundColor: '#F6EAFB' },
+  categoryEmoji: { fontSize: 25 },
+  categoryLabel: { color: COLORS.ink, fontSize: 13, fontWeight: '600' },
+  categoryLabelSelected: { color: COLORS.deepPurple, fontWeight: '800' },
+  clearIconText: { color: COLORS.deepPurple, fontSize: 14, fontWeight: '700' },
+  sectionTitle: { color: COLORS.ink, fontSize: 20, lineHeight: 26, fontWeight: '700' },
+  label: { color: COLORS.ink, fontSize: 16, lineHeight: 23, fontWeight: '700', marginTop: 2 },
+  input: {
+    minHeight: 48,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: COLORS.purple,
+    borderRadius: 10,
+    color: COLORS.ink,
+    backgroundColor: COLORS.white,
+    fontSize: 16,
+  },
+  inputError: { borderColor: '#B42318', borderWidth: 2 },
+  errorText: { color: '#B42318', fontSize: 14, lineHeight: 20 },
+  choiceGroup: { gap: 8 },
+  choice: {
+    minHeight: 46,
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.softPurple,
+    backgroundColor: COLORS.white,
+  },
+  selectedChoice: { borderColor: COLORS.deepPurple, backgroundColor: COLORS.softPurple },
+  choiceText: { color: COLORS.ink, fontSize: 15, fontWeight: '600' },
+  selectedChoiceText: { fontWeight: '700' },
+  helper: { color: COLORS.ink, fontSize: 16, lineHeight: 24 },
+  emptyText: { color: COLORS.ink, fontSize: 15, lineHeight: 22 },
+  recordCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.softPurple,
+    backgroundColor: COLORS.white,
+  },
+  recordIcon: { fontSize: 28 },
+  recordDetails: { flex: 1, gap: 3 },
+  recordName: { color: COLORS.ink, fontSize: 16, lineHeight: 22, fontWeight: '700' },
+  recordAmount: { color: COLORS.deepPurple, fontSize: 15, fontWeight: '700' },
+  statusText: { color: COLORS.ink, fontSize: 14, lineHeight: 20 },
+  recordActions: { alignItems: 'flex-end', gap: 6 },
+  deleteButton: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 8 },
+  cancelEditButton: { alignSelf: 'center', paddingVertical: 8 },
+});

@@ -1,0 +1,11 @@
+// screens/MissingInfoScreen.js
+// Preguntas orientativas para notar vacíos de información; no valida ofertas.
+import React from 'react';
+import ScreenLayout from '../components/ScreenLayout';
+import InfoCard from '../components/InfoCard';
+export default function MissingInfoScreen({ navigation }) {
+  return <ScreenLayout title="Información faltante y preguntas" navigation={navigation}>
+    <InfoCard title="Preguntas para revisar">¿Qué condiciones se describen? ¿Hay fechas o cargos que no entiendes? ¿A quién podrías consultar para aclararlos?</InfoCard>
+    <InfoCard>Estas preguntas son educativas. Mora no verifica la información ni ofrece asesoría financiera.</InfoCard>
+  </ScreenLayout>;
+}

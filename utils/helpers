@@ -1,0 +1,6 @@
+// Regla pura: no guarda visitas ni accede al dispositivo.
+// App.js debe proporcionar hasVisitedBefore después de decidir y probar
+// cómo se contará una visita. La persistencia queda fuera de este helper.
+export function hasVisitedBeforeFromCount(visitCount) {
+  return Number.isFinite(visitCount) && visitCount >= 2;
+}

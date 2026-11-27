@@ -1,0 +1,13 @@
+// screens/OptionDetailScreen.js
+// Detalle y calendario son marcadores visuales, no contienen fechas ni pagos reales.
+import React from 'react';
+import ScreenLayout from '../components/ScreenLayout';
+import InfoCard from '../components/InfoCard';
+import PrimaryButton from '../components/PrimaryButton';
+export default function OptionDetailScreen({ navigation }) {
+  return <ScreenLayout title="Detalle · marcador" navigation={navigation}>
+    <InfoCard title="Detalle de ejemplo">Aquí iría la información descriptiva de una opción. No hay datos ingresados en esta demo.</InfoCard>
+    <InfoCard title="Calendario · marcador">El espacio de calendario está vacío; no representa fechas de pago.</InfoCard>
+    <PrimaryButton label="Aprender más" onPress={() => navigation.go('learn')} />
+  </ScreenLayout>;
+}

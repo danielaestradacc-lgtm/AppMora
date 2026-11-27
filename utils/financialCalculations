@@ -1,0 +1,177 @@
+// Cálculos educativos de Mora.
+// Las tasas se ingresan como porcentaje mensual. No reemplaza una cotización contractual.
+const toNumber = (value) => {
+  if (value === null || value === undefined || String(value).trim() === '') return NaN;
+  const parsed = Number(String(value).trim().replace(',', '.'));
+  return Number.isFinite(parsed) ? parsed : NaN;
+};
+const money = (value) => Number.isFinite(value) && value >= 0 ? value : 0;
+const roundMoney = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
+
+function buildSchedule(principal, rate, payment, fee = 0, maxMonths = 600) {
+  let balance = money(principal);
+  let totalPaid = 0;
+  const rows = [];
+  if (!(principal > 0) || !(payment > 0) || rate < 0 || fee < 0) {
+    return { rows, totalPaid: null, months: null, paidOff: false, error: 'Revisa el capital, la tasa, la cuota y los cargos ingresados.' };
+  }
+  for (let month = 1; month <= maxMonths && balance > 0.005; month += 1) {
+    const openingBalance = balance;
+    const interest = roundMoney(openingBalance * rate);
+    const due = openingBalance + interest + fee;
+    const actualPayment = roundMoney(Math.min(payment, due));
+    const capital = roundMoney(Math.max(0, actualPayment - interest - fee));
+    const newBalance = roundMoney(Math.max(0, openingBalance - capital));
+    rows.push({ month, openingBalance, interest, payment: actualPayment, capital, closingBalance: newBalance, fee });
+    totalPaid = roundMoney(totalPaid + actualPayment);
+    if (capital <= 0.005 && newBalance > 0.005) {
+      return { rows, totalPaid, months: month, paidOff: false, error: 'La cuota no alcanza a cubrir los intereses y cargos del periodo; el saldo no disminuye.' };
+    }
+    balance = newBalance;
+  }
+  return {
+    rows, totalPaid, months: rows.length, paidOff: balance <= 0.005,
+    error: balance > 0.005 ? 'La deuda no se amortiza dentro del plazo máximo de simulación.' : null,
+  };
+}
+
+function annuityPayment(principal, rate, count) {
+  if (rate === 0) return principal / count;
+  const denominator = 1 - Math.pow(1 + rate, -count);
+  return denominator > 0 ? principal * rate / denominator : NaN;
+}
+
+export function calculatePaymentOption(purchase, option) {
+  const rawPrincipal = toNumber(purchase?.amount);
+  const principal = money(rawPrincipal);
+  const data = option?.formData || {};
+  const countValue = toNumber(data.installmentCount);
+  const count = Number.isFinite(countValue) ? Math.floor(countValue) : 0;
+  const rateValue = toNumber(data.monthlyRate ?? data.interestRate ?? '0');
+  const rate = Number.isFinite(rateValue) ? rateValue / 100 : NaN;
+  const feeValue = data.managementFee === '' || data.managementFee === null || data.managementFee === undefined ? 0 : toNumber(data.managementFee);
+  const fee = Number.isFinite(feeValue) ? feeValue : NaN;
+  const result = {
+    methodId: option?.methodId, principal, monthlyPayment: null, totalPaid: null,
+    months: null, schedule: [], interestTotal: null, feesTotal: null,
+    note: '', complete: true, assumptions: { monthlyRate: Number.isFinite(rateValue) ? rateValue : null, managementFee: Number.isFinite(fee) ? fee : null },
+  };
+  if (!(rawPrincipal > 0) || !Number.isFinite(rawPrincipal)) {
+    return { ...result, complete: false, note: 'El valor de la compra debe ser mayor que cero.' };
+  }
+  if (!Number.isFinite(rate) || rate < 0 || !Number.isFinite(fee) || fee < 0) {
+    return { ...result, complete: false, note: 'La tasa y los cargos deben ser valores válidos y no negativos.' };
+  }
+
+  switch (option?.methodId) {
+    case 'cash_full':
+      result.monthlyPayment = principal; result.totalPaid = principal; result.months = 1;
+      result.interestTotal = 0; result.feesTotal = 0;
+      result.note = 'Pago único. No se incluyen descuentos, impuestos ni cargos que no hayas registrado.';
+      break;
+    case 'store_installments_no_interest': {
+      if (count < 1) return { ...result, complete: false, note: 'Ingresa un número de cuotas mayor que cero.' };
+      const payment = principal / count;
+      const schedule = Array.from({ length: count }, (_, index) => {
+        const openingBalance = roundMoney(principal - payment * index);
+        const capital = index === count - 1 ? openingBalance : roundMoney(payment);
+        return { month: index + 1, openingBalance, interest: 0, payment: capital, capital, closingBalance: roundMoney(Math.max(0, openingBalance - capital)), fee: 0 };
+      });
+      result.monthlyPayment = payment; result.totalPaid = principal; result.months = count;
+      result.schedule = schedule; result.interestTotal = 0; result.feesTotal = 0;
+      result.note = 'Capital dividido en cuotas iguales, sin intereses ni cargos adicionales ingresados.';
+      break;
+    }
+    case 'store_installments_with_interest': {
+      if (count < 1) return { ...result, complete: false, note: 'Ingresa un número de cuotas mayor que cero.' };
+      if (!['simple', 'compound'].includes(data.interestType)) return { ...result, complete: false, note: 'Selecciona el método de cálculo de intereses.' };
+      if (data.interestType === 'simple') {
+        const totalInterest = principal * rate * count;
+        const total = principal + totalInterest + fee * count;
+        result.monthlyPayment = total / count; result.totalPaid = total; result.months = count;
+        result.interestTotal = totalInterest; result.feesTotal = fee * count;
+        result.schedule = Array.from({ length: count }, (_, index) => { const openingBalance = roundMoney(Math.max(0, principal - principal / count * index)); const capital = index === count - 1 ? openingBalance : roundMoney(principal / count); return { month: index + 1, openingBalance, interest: totalInterest / count, payment: roundMoney(total / count), capital, closingBalance: roundMoney(Math.max(0, openingBalance - capital)), fee }; });
+        result.note = 'Interés simple: se calcula sobre el capital inicial durante todo el plazo. Se distribuye el total en cuotas iguales.';
+      } else {
+        const basePayment = annuityPayment(principal, rate, count);
+        const schedule = buildSchedule(principal, rate, basePayment + fee, fee, count + 1);
+        result.monthlyPayment = basePayment + fee; result.totalPaid = schedule.totalPaid; result.months = schedule.months;
+        result.schedule = schedule.rows; result.complete = schedule.paidOff;
+        result.interestTotal = roundMoney(schedule.rows.reduce((sum, row) => sum + row.interest, 0));
+        result.feesTotal = roundMoney(schedule.rows.reduce((sum, row) => sum + row.fee, 0));
+        result.note = 'Interés compuesto sobre el saldo pendiente: cada periodo se calcula interés sobre el saldo que queda y se amortiza con cuota fija.';
+        if (schedule.error) result.note += ` ${schedule.error}`;
+      }
+      break;
+    }
+    case 'personal_loan': {
+      if (!['calculated_payment', 'entered_payment'].includes(data.loanMode)) return { ...result, complete: false, note: 'Selecciona cómo definir la cuota del préstamo.' };
+      let basePayment;
+      if (data.loanMode === 'entered_payment') {
+        basePayment = toNumber(data.fixedMonthlyPayment);
+        if (!(basePayment > 0)) return { ...result, complete: false, note: 'La cuota ingresada debe ser mayor que cero.' };
+      } else {
+        if (count < 1) return { ...result, complete: false, note: 'Ingresa un número de pagos mayor que cero.' };
+        basePayment = annuityPayment(principal, rate, count);
+      }
+      const totalMonthlyPayment = data.loanMode === 'entered_payment' ? basePayment : basePayment + fee;
+      const schedule = buildSchedule(principal, rate, totalMonthlyPayment, fee, data.loanMode === 'entered_payment' ? 600 : count + 1);
+      result.monthlyPayment = totalMonthlyPayment; result.totalPaid = schedule.totalPaid; result.months = schedule.months;
+      result.schedule = schedule.rows; result.complete = schedule.paidOff;
+      result.interestTotal = roundMoney(schedule.rows.reduce((sum, row) => sum + row.interest, 0));
+      result.feesTotal = roundMoney(schedule.rows.reduce((sum, row) => sum + row.fee, 0));
+      result.note = data.loanKind === 'informal'
+        ? 'Simulación educativa de un préstamo informal: usa la tasa, cuota y cargo mensual que se hayan acordado. Verifica por escrito todas las condiciones.'
+        : 'Préstamo con amortización mensual: cada cuota cubre primero intereses y cargos, y el resto reduce el capital.';
+      if (schedule.error) result.note += ` ${schedule.error}`;
+      break;
+    }
+    case 'credit_card': {
+      if (!['revolving', 'deferred'].includes(data.cardMode)) return { ...result, complete: false, note: 'Selecciona cómo pagarás la tarjeta.' };
+      if (data.cardMode === 'deferred') {
+        if (count < 1) return { ...result, complete: false, note: 'Ingresa un número de cuotas mayor que cero.' };
+        const basePayment = annuityPayment(principal, rate, count);
+        const schedule = buildSchedule(principal, rate, basePayment + fee, fee, count + 1);
+        result.monthlyPayment = basePayment + fee; result.totalPaid = schedule.totalPaid; result.months = schedule.months;
+        result.schedule = schedule.rows; result.complete = schedule.paidOff;
+        result.interestTotal = roundMoney(schedule.rows.reduce((sum, row) => sum + row.interest, 0));
+        result.feesTotal = roundMoney(schedule.rows.reduce((sum, row) => sum + row.fee, 0));
+        result.note = 'Compra diferida con cuota fija calculada sobre saldo pendiente. No representa necesariamente el método de liquidación de todos los emisores.';
+        if (schedule.error) result.note += ` ${schedule.error}`;
+      } else {
+        const amortization = toNumber(data.amortizationPercent);
+        const floor = toNumber(data.minimumFloor);
+        if (!(amortization > 0) || !Number.isFinite(floor) || floor < 0) return { ...result, complete: false, note: 'Revisa el porcentaje de amortización y el valor base del pago mínimo.' };
+        const schedule = [];
+        let balance = principal;
+        let totalPaid = 0;
+        for (let month = 1; month <= 600 && balance > 0.005; month += 1) {
+          const interest = roundMoney(balance * rate);
+          const calculatedMinimum = Math.max(floor, principal * amortization / 100 + interest + fee);
+          const payment = roundMoney(Math.min(calculatedMinimum, balance + interest + fee));
+          const capital = roundMoney(Math.max(0, payment - interest - fee));
+          const closingBalance = roundMoney(Math.max(0, balance - capital));
+          schedule.push({ month, openingBalance: balance, interest, payment, capital, closingBalance, fee });
+          totalPaid = roundMoney(totalPaid + payment);
+          balance = closingBalance;
+          if (capital <= 0.005 && balance > 0.005) break;
+        }
+        result.monthlyPayment = schedule[0]?.payment ?? null; result.totalPaid = totalPaid;
+        result.months = schedule.length; result.schedule = schedule; result.complete = balance <= 0.005;
+        result.interestTotal = roundMoney(schedule.reduce((sum, row) => sum + row.interest, 0));
+        result.feesTotal = roundMoney(schedule.reduce((sum, row) => sum + row.fee, 0));
+        result.note = 'Simulación simplificada de saldo rotativo: el porcentaje de amortización se calcula siempre sobre el valor inicial de la compra. A esa parte fija se suman los intereses del saldo pendiente y el cargo mensual; si el resultado es menor que el piso, se usa el piso. No reproduce el extracto real de una tarjeta.';
+      }
+      break;
+    }
+    default:
+      result.complete = false; result.note = 'Modalidad sin fórmula configurada.';
+  }
+  return result;
+}
+
+export function numberFromInput(value) { return toNumber(value); }
+export function formatCOP(value) {
+  if (value === null || value === undefined || !Number.isFinite(value)) return 'Pendiente';
+  return `COP ${new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 }).format(Math.round(value))}`;
+}

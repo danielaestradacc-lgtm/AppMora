@@ -1,0 +1,40 @@
+// data/moraState.js
+// Primer paso: definir una sola forma para los datos compartidos.
+// Estado inicial compartido; MoraStore lo persiste con AsyncStorage.
+
+export const initialMoraState = {
+  profile: {
+    name: '',
+    avatarId: '1',
+    budgetReference: 'daily',
+    budgets: {
+      daily: '',
+      weekly: '',
+      monthly: '',
+      annual: '',
+    },
+    extraMargin: '',
+    currency: 'COP',
+  },
+  purchases: [
+    // Cada compra tiene sus opciones. Así, al quitar la compra,
+    // también desaparecen sus formularios asociados.
+    // {
+    //   id: 'identificador-estable',
+    //   name: 'Nombre del producto',
+    //   amount: '',
+    //   purchased: false,
+    //   icon: null,
+    //   options: [
+    //     {
+    //       id: 'identificador-de-opcion',
+    //       methodId: 'cash_full',
+    //       formData: {}, // Campos por definir; no implica cálculos.
+    //     },
+    //   ],
+    // },
+  ],
+};
+
+// La lógica de compras y persistencia está implementada en context/MoraStore.js.
+// Este archivo conserva únicamente la estructura inicial y los valores por defecto.

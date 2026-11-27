@@ -1,0 +1,402 @@
+// screens/LearnScreen.js
+// Vocabulario educativo breve; no ofrece asesoría ni recomendaciones financieras.
+import AccessibleText from '../components/AccessibleText';
+import AccessibleTextInput from '../components/AccessibleTextInput';
+import React, { useMemo, useState } from 'react';
+import {
+  Linking,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
+import ScreenLayout from '../components/ScreenLayout';
+import InfoCard from '../components/InfoCard';
+import { COLORS } from '../theme/colors';
+
+const CATEGORIES = [
+  'Compras',
+  'Modalidades de pago',
+  'Intereses',
+  'Administración del dinero',
+];
+
+// Mantén términos y categorías aquí para facilitar su edición.
+const TERMS = [
+  // Compras
+  {
+    term: 'Compra', icon: '🛍️', category: 'Compras',
+    definition: 'Intercambio en el que una persona recibe un producto o servicio y entrega dinero u otra forma de pago.',
+    example: 'Al llevar pan de la tienda y pagarlo, haces una compra.',
+    mora: 'Mora guarda el nombre, el valor, el estado y el emoji opcional de cada compra en este dispositivo.',
+  },
+  {
+    term: 'Gasto', icon: '💸', category: 'Compras',
+    definition: 'Dinero que se usa para pagar algo, como un producto, un servicio o una cuenta.',
+    example: 'Pagar el transporte para llegar a clases es un gasto.',
+    mora: 'Mora conserva las compras registradas y permite comparar las modalidades que hayas configurado.',
+  },
+  {
+    term: 'Precio', icon: '🏷️', category: 'Compras',
+    definition: 'Cantidad que se cobra por un producto o servicio, antes de considerar otros cobros que puedan aplicar.',
+    example: 'La etiqueta de una mochila muestra el precio de esa mochila.',
+    mora: 'Mora puede recibir un valor escrito por la persona; no verifica ni calcula el precio de mercado.',
+    seeAlso: 'Precio es el valor de un artículo; valor total reúne los valores y cobros aplicables a la compra completa.',
+  },
+  {
+    term: 'Valor total', icon: '🧾', category: 'Compras',
+    definition: 'Suma que se debe pagar por la compra completa, incluidos los cargos que correspondan según las condiciones acordadas.',
+    example: 'En una compra de varios artículos, el valor total reúne sus precios y cualquier cargo aplicable.',
+    mora: 'Mora estima el total de cada modalidad con los datos que ingresas; no incluye cargos que no hayas registrado.',
+    seeAlso: 'Precio puede referirse a un artículo; valor total se refiere a toda la compra y sus cargos aplicables.',
+  },
+  {
+    term: 'Capacidad de pago', icon: '🧍', category: 'Compras',
+    definition: 'Posibilidad de cubrir un pago teniendo en cuenta el dinero disponible y otros compromisos.',
+    example: 'Una persona revisa sus ingresos y cuentas antes de asumir un nuevo pago.',
+    mora: 'Mora no solicita ingresos ni calcula la capacidad total de pago. Solo compara los pagos simulados con el presupuesto que la persona haya registrado; esa alerta no equivale a una evaluación de solvencia.',
+  },
+  // Modalidades de pago
+  {
+    term: 'Crédito', icon: '🤝', category: 'Modalidades de pago',
+    definition: 'Acuerdo para recibir dinero o comprar ahora y devolver el dinero después, bajo condiciones pactadas; puede incluir intereses y cargos.',
+    example: 'Una tienda entrega un artículo y permite pagarlo más adelante según un acuerdo.',
+    mora: 'Mora no ofrece crédito ni evalúa solicitudes; solo presenta vocabulario educativo.',
+    seeAlso: 'Crédito es dinero o capacidad de pago prestada; una tarjeta de crédito es un instrumento para acceder a una línea de crédito.',
+  },
+  {
+    term: 'Cuota', icon: '🧩', category: 'Modalidades de pago',
+    definition: 'Parte de un pago que se realiza en una fecha o periodo acordado; el significado exacto depende del acuerdo.',
+    example: 'Una persona paga una parte de un artículo cada periodo, según lo pactado.',
+    mora: 'Mora estima las cuotas según la modalidad y los datos que ingreses.',
+    seeAlso: 'Una cuota es una parte de un pago; pago a plazos describe el acuerdo de pagar en varias fechas.',
+  },
+  {
+    term: 'Financiación', icon: '📑', category: 'Modalidades de pago',
+    definition: 'Obtención de dinero o de tiempo para pagar una compra, bajo condiciones acordadas con quien financia.',
+    example: 'Una tienda ofrece pagar un electrodoméstico en varias fechas, con condiciones escritas.',
+    mora: 'Mora permite comparar estimaciones de algunas formas de financiación, pero no confirma las condiciones reales de una tienda o entidad.',
+  },
+  {
+    term: 'Pago a plazos', icon: '🗓️', category: 'Modalidades de pago',
+    definition: 'Forma de pagar una compra en varias partes a lo largo del tiempo, de acuerdo con un calendario pactado.',
+    example: 'Una persona acuerda hacer pagos periódicos por un mueble.',
+    mora: 'Mora estima los pagos de las modalidades configuradas y los muestra en Resultados.',
+    seeAlso: 'Cada cuota es una parte del pago; los plazos son las fechas o periodos acordados.',
+  },
+  {
+    term: 'Pago de contado', icon: '💵', category: 'Modalidades de pago',
+    definition: 'Pago realizado de una vez al momento de la compra, usando un medio aceptado por el comercio.',
+    example: 'Al comprar una bebida y pagarla completa en caja, haces un pago de contado.',
+    mora: 'Mora no procesa pagos ni confirma si una compra se pagó de contado.',
+  },
+  {
+    term: 'Préstamo personal', icon: '📝', category: 'Modalidades de pago',
+    definition: 'Dinero que una entidad o persona presta a alguien, quien acepta devolverlo bajo condiciones pactadas.',
+    example: 'Una persona recibe un préstamo para cubrir un gasto y acuerda cómo devolverlo.',
+    mora: 'Mora permite simular un préstamo personal o informal con el capital, tasa mensual, cuota y cargo que ingreses. No verifica el acuerdo real.',
+    seeAlso: 'Un préstamo personal entrega dinero prestado; una tarjeta de crédito permite usar una línea de crédito según sus condiciones.',
+  },
+  {
+    term: 'Tarjeta de crédito', icon: '💳', category: 'Modalidades de pago',
+    definition: 'Medio de pago que permite usar una línea de crédito; lo utilizado debe pagarse según las condiciones del emisor.',
+    example: 'Una persona paga una compra con su tarjeta y luego recibe un estado de cuenta.',
+    mora: 'Mora no se conecta con tarjetas ni consulta compras, saldos o estados de cuenta.',
+    seeAlso: 'La tarjeta de crédito usa una línea prestada; una tarjeta débito normalmente descuenta de fondos disponibles en una cuenta.',
+  },
+    {
+    term: 'Abono', icon: '➗', category: 'Modalidades de pago',
+    definition: 'Pago parcial que se aplica a una deuda o al valor pendiente de una compra.',
+    example: 'Una persona entrega una parte de lo que debe y acuerda cuándo cubrirá el resto.',
+    mora: 'Mora no registra abonos reales; el saldo pendiente solo se actualiza dentro de una simulación configurada.',
+  },
+    {
+    term: 'Fecha de vencimiento', icon: '📅', category: 'Modalidades de pago',
+    definition: 'Fecha límite acordada para realizar un pago.',
+    example: 'Una factura indica el día hasta el cual se puede pagar según sus condiciones.',
+    mora: 'Mora no guarda fechas de vencimiento ni envía recordatorios.',
+  },
+  // Intereses
+  {
+    term: 'Capital', icon: '🏦', category: 'Intereses',
+    definition: 'Cantidad principal de dinero prestada o invertida, separada de los intereses que puedan generarse.',
+    example: 'En un préstamo, el capital es el monto entregado antes de contar los intereses.',
+    mora: 'Mora muestra el capital pendiente estimado en las simulaciones de préstamo configuradas; no lleva un registro de obligaciones externas.',
+  },
+  {
+    term: 'Deuda', icon: '📌', category: 'Intereses',
+    definition: 'Obligación de devolver dinero o cumplir un pago pendiente según un acuerdo.',
+    example: 'Si una persona recibe dinero prestado, debe devolverlo según lo acordado.',
+    mora: 'Mora calcula un saldo pendiente estimado dentro de las simulaciones de amortización que configures; no registra deudas externas ni consulta saldos reales.',
+  },
+  {
+    term: 'Interés', icon: '🔎', category: 'Intereses',
+    definition: 'Dinero que puede cobrarse por usar dinero prestado o reconocerse por depositar o invertir dinero, según el acuerdo.',
+    example: 'Un préstamo puede incluir un cobro adicional por el tiempo durante el cual se usa el dinero.',
+    mora: 'En algunas modalidades, Mora estima los intereses con la tasa mensual que ingresas. No confirma la tasa ni los cargos reales.',
+    seeAlso: 'Interés es el dinero cobrado o reconocido; tasa de interés es la medida o porcentaje usado para determinarlo.',
+  },
+  {
+    term: 'Intereses acumulados', icon: '📈', category: 'Intereses',
+    definition: 'Intereses que se han sumado durante uno o varios periodos y que aún no se han pagado o liquidado.',
+    example: 'Un estado de cuenta puede mostrar intereses reunidos desde periodos anteriores.',
+    mora: 'Mora puede estimar intereses compuestos en las modalidades que incluyen esa opción, usando la tasa que ingresas.',
+  },
+  {
+    term: 'Intereses mensuales', icon: '🗓️', category: 'Intereses',
+    definition: 'Intereses correspondientes a un periodo mensual, calculados conforme a la tasa y condiciones del acuerdo.',
+    example: 'Un documento de préstamo puede detallar el interés correspondiente a cada mes.',
+    mora: 'Mora usa la tasa mensual que ingresas para estimar algunas cuotas y totales. No interpreta ni verifica contratos.',
+  },
+  {
+    term: 'Tasa de interés', icon: '📊', category: 'Intereses',
+    definition: 'Medida, expresada como porcentaje para un periodo, que se usa para determinar el interés según las condiciones del acuerdo.',
+    example: 'La información de un préstamo indica una tasa y el periodo al que corresponde.',
+    mora: 'Mora no verifica ni compara las tasas reales de bancos o tiendas. Puedes ingresar una tasa mensual para estimar algunos pagos; revisa siempre el periodo y las condiciones originales.',
+    seeAlso: 'La tasa es la medida aplicada; el interés es el dinero resultante según el capital, el tiempo y las condiciones.',
+  },
+  // Administración del dinero
+  {
+    term: 'Ahorro', icon: '🐷', category: 'Administración del dinero',
+    definition: 'Parte del dinero que se reserva para usar más adelante o para una meta.',
+    example: 'Alguien separa una parte de su dinero para comprar materiales escolares después.',
+    mora: 'Mora no guarda ahorros ni administra cuentas; puede mostrar información escrita por la persona durante el uso.',
+  },
+  {
+    term: 'Gastos fijos', icon: '🏠', category: 'Administración del dinero',
+    definition: 'Gastos que suelen repetirse con regularidad y cuyo monto puede mantenerse parecido, aunque puede cambiar.',
+    example: 'El pago periódico del arriendo suele planearse como un gasto fijo.',
+    mora: 'Mora no clasifica ni almacena gastos de forma permanente.',
+    seeAlso: 'Los gastos fijos suelen repetirse; los variables pueden cambiar de monto o frecuencia.',
+  },
+  {
+    term: 'Gastos variables', icon: '🔄', category: 'Administración del dinero',
+    definition: 'Gastos cuyo monto o frecuencia puede cambiar de un periodo a otro.',
+    example: 'El gasto en transporte puede cambiar según los trayectos de la semana.',
+    mora: 'Mora no clasifica ni almacena gastos de forma permanente.',
+    seeAlso: 'Los gastos fijos suelen repetirse; los variables pueden cambiar de monto o frecuencia.',
+  },
+  {
+    term: 'Margen de flexibilidad', icon: '↔️', category: 'Administración del dinero',
+    definition: 'Parte del dinero disponible que queda después de considerar gastos y compromisos conocidos; puede variar y no garantiza que todo gasto esté cubierto.',
+    example: 'Después de revisar sus cuentas, una persona observa qué dinero no está asignado a esos compromisos.',
+    mora: 'Mora no conoce todos los ingresos y compromisos, así que no calcula un margen de flexibilidad.',
+  },
+  {
+    term: 'Presupuesto', icon: '📋', category: 'Administración del dinero',
+    definition: 'Plan para organizar ingresos y gastos durante un periodo.',
+    example: 'Una familia anota el dinero que espera recibir y las cuentas que espera pagar durante el mes.',
+    mora: 'Mora puede mostrar montos ingresados en la pantalla correspondiente, pero no crea un plan financiero completo ni guarda los datos de forma permanente.',
+  },
+  {
+    term: 'Presupuesto diario', icon: '☀️', category: 'Administración del dinero',
+    definition: 'Plan de ingresos o gastos pensado para un día.',
+    example: 'Una persona organiza sus gastos previstos para un día de paseo.',
+    mora: 'Mora guarda el presupuesto diario y lo compara con el gasto diario estimado en Resultados.',
+  },
+  {
+    term: 'Presupuesto mensual', icon: '🗓️', category: 'Administración del dinero',
+    definition: 'Plan de ingresos o gastos organizado para un mes.',
+    example: 'Al comenzar el mes, alguien anota las cuentas y gastos que espera tener.',
+    mora: 'Mora guarda el presupuesto mensual y lo compara con el gasto mensual estimado en Resultados.',
+  },
+  {
+    term: 'Presupuesto semanal', icon: '📆', category: 'Administración del dinero',
+    definition: 'Plan de ingresos o gastos organizado para una semana.',
+    example: 'Una persona anota sus gastos previstos para los próximos días.',
+    mora: 'Mora guarda el presupuesto semanal en el perfil; las gráficas principales comparan periodos diario, mensual y anual.',
+  },
+];
+
+function normalize(value) {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('es');
+}
+
+export default function LearnScreen({ navigation }) {
+  const [query, setQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('Todas');
+  const [openTerm, setOpenTerm] = useState(null);
+
+    const visibleGroups = useMemo(() => {
+    const needle = normalize(query.trim());
+    return CATEGORIES
+      .filter(category => selectedCategory === 'Todas' || category === selectedCategory)
+      .map(category => ({
+        category,
+        terms: TERMS
+          .filter(item => item.category === category)
+          .filter(item => !needle || normalize([
+            item.term,
+            item.category,
+            item.definition,
+            item.example,
+            item.mora,
+            item.seeAlso || '',
+          ].join(' ')).includes(needle))
+          .sort((a, b) => a.term.localeCompare(b.term, 'es', { sensitivity: 'base' })),
+      }))
+      .filter(group => group.terms.length > 0);
+  }, [query, selectedCategory]);
+
+  return (
+    <ScreenLayout title="Aprender" navigation={navigation}>
+      <InfoCard title="¿Sabes qué es Mora? ¿Para qué sirve?">
+        Mora es una aplicación educativa para organizar los deseos de compra y comparar distintas formas de pago con los datos que ingresas. Puedes revisar cómo los pagos estimados se relacionan con el presupuesto que registraste. Mora no es un banco, no ofrece productos financieros ni decide por ti.
+      </InfoCard>
+
+      <InfoCard title="Vocabulario financiero">
+        Ahora que conoces para qué sirve Mora, explora conceptos básicos con ejemplos cotidianos. La información es educativa, no asesoría ni recomendaciones financieras.
+      </InfoCard>
+
+      <AccessibleText accessibilityRole="header" style={styles.sectionTitle}>Buscar un concepto</AccessibleText>
+      <AccessibleTextInput
+        accessibilityLabel="Buscar por término, categoría, definición, ejemplo o relación con Mora"
+        placeholder="Escribe una palabra o frase"
+        placeholderTextColor={COLORS.deepPurple}
+        value={query}
+        onChangeText={setQuery}
+        style={styles.searchInput}
+        returnKeyType="search"
+        clearButtonMode="while-editing"
+      />
+
+      <AccessibleText accessibilityRole="header" style={styles.sectionTitle}>Categorías</AccessibleText>
+      <View style={styles.categoryList}>
+        {['Todas', ...CATEGORIES].map(category => {
+          const selected = selectedCategory === category;
+          return (
+            <Pressable
+              key={category}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              onPress={() => setSelectedCategory(category)}
+              style={[styles.categoryButton, selected && styles.categoryButtonSelected]}
+            >
+              <AccessibleText style={[styles.categoryText, selected && styles.categoryTextSelected]}>{category}</AccessibleText>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {visibleGroups.length === 0 ? (
+        <InfoCard title="Sin resultados">No encontramos conceptos con esa búsqueda. Prueba otra palabra o cambia la categoría.</InfoCard>
+      ) : visibleGroups.map(group => (
+        <View key={group.category} style={styles.group}>
+          <AccessibleText accessibilityRole="header" style={styles.categoryHeading}>{group.category}</AccessibleText>
+          {group.terms.map(item => {
+            const expanded = openTerm === item.term;
+            return (
+              <View key={item.term} style={styles.termCard}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.term}. ${expanded ? 'Ocultar' : 'Mostrar'} definición, ejemplo y relación con Mora`}
+                  accessibilityState={{ expanded }}
+                  onPress={() => setOpenTerm(expanded ? null : item.term)}
+                  style={styles.termButton}
+                >
+                  <AccessibleText style={styles.emoji} accessible={false}>{item.icon}</AccessibleText>
+                  <AccessibleText style={styles.termName}>{item.term}</AccessibleText>
+                  <AccessibleText style={styles.expandIcon} accessible={false}>{expanded ? '−' : '+'}</AccessibleText>
+                </Pressable>
+                {expanded ? (
+                  <View style={styles.details}>
+                    <AccessibleText style={styles.detailLabel}>Qué significa</AccessibleText>
+                    <AccessibleText style={styles.detailText}>{item.definition}</AccessibleText>
+                    <AccessibleText style={styles.detailLabel}>Ejemplo cotidiano</AccessibleText>
+                    <AccessibleText style={styles.detailText}>{item.example}</AccessibleText>
+                    <AccessibleText style={styles.detailLabel}>Relación con Mora</AccessibleText>
+                    <AccessibleText style={styles.detailText}>{item.mora}</AccessibleText>
+                    {item.seeAlso ? (
+                      <>
+                        <AccessibleText style={styles.detailLabel}>Para distinguirlo</AccessibleText>
+                        <AccessibleText style={styles.detailText}>{item.seeAlso}</AccessibleText>
+                      </>
+                    ) : null}
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
+        </View>
+      ))}
+
+      <InfoCard title="Leer con calma">
+        Revisa definiciones, condiciones y fechas en la información que estés consultando. Mora no se conecta a cuentas ni verifica las condiciones de bancos o tiendas. Las compras y el perfil que registras se guardan en este dispositivo.
+      </InfoCard>
+      <View style={styles.sourceCard}>
+        <AccessibleText style={styles.categoryHeading}>Fuentes oficiales</AccessibleText>
+        <AccessibleText style={styles.detailText}>Consulta estas referencias para ampliar la información. Las tasas cambian y dependen del tipo de crédito y del periodo de vigencia.</AccessibleText>
+        <Pressable accessibilityRole="link" onPress={() => Linking.openURL('https://www.superfinanciera.gov.co/publicaciones/10116308/superfinanciera-certifica-el-interes-bancario-corriente/')} style={styles.sourceLink}>
+          <AccessibleText style={styles.sourceLinkText}>Superintendencia Financiera: certificación del interés bancario corriente (noviembre de 2026)</AccessibleText>
+        </Pressable>
+        <Pressable accessibilityRole="link" onPress={() => Linking.openURL('https://www.superfinanciera.gov.co/preguntas-frecuentes/12/12-tasas-de-interes/')} style={styles.sourceLink}>
+          <AccessibleText style={styles.sourceLinkText}>Superintendencia Financiera: preguntas frecuentes sobre tasas de interés</AccessibleText>
+        </Pressable>
+        <Pressable accessibilityRole="link" onPress={() => Linking.openURL('https://www.superfinanciera.gov.co/Superfinanciera-Tasas/faces/generic/activeInterestRates.xhtml')} style={styles.sourceLink}>
+          <AccessibleText style={styles.sourceLinkText}>Superintendencia Financiera: tasas activas por entidad y plazo</AccessibleText>
+        </Pressable>
+        <Pressable accessibilityRole="link" onPress={() => Linking.openURL('https://www.bbva.com/es/salud-financiera/tarjeta-de-credito-que-es-como-usarla-y-que-tipos-existen/')} style={styles.sourceLink}>
+          <AccessibleText style={styles.sourceLinkText}>BBVA: qué es una tarjeta de crédito, cómo usarla y qué tipos existen</AccessibleText>
+        </Pressable>
+        <Pressable accessibilityRole="link" onPress={() => Linking.openURL('https://www.bancocajasocial.com/bienestar-financiero/aprendamos-juntos/riesgos-de-ahorros-prestamos-informales/')} style={styles.sourceLink}>
+          <AccessibleText style={styles.sourceLinkText}>Banco Caja Social: riesgos de los préstamos y ahorros informales</AccessibleText>
+        </Pressable>
+        <Pressable accessibilityRole="link" onPress={() => Linking.openURL('https://www.semana.com/economia/articulo/que-porcentaje-del-salario-minimo-se-gasta-en-una-canasta-de-supervivencia-asi-le-va-a-colombia-frente-a-otros-paises/202457/')} style={styles.sourceLink}>
+          <AccessibleText style={styles.sourceLinkText}>Semana: porcentaje del salario mínimo destinado a una canasta básica</AccessibleText>
+        </Pressable>
+        <Pressable accessibilityRole="link" onPress={() => Linking.openURL('https://www.eltiempo.com/economia/finanzas-personales/es-mejor-pagar-de-contado-o-a-cuotas-claves-para-decidir-sin-aumentar-el-endeudamiento-3539302')} style={styles.sourceLink}>
+          <AccessibleText style={styles.sourceLinkText}>El Tiempo: pagar de contado o a cuotas, claves para decidir</AccessibleText>
+        </Pressable>
+        <AccessibleText style={styles.note}>Mora no consulta estas tasas automáticamente ni las usa como tasa predeterminada. Ingresa las condiciones de la oferta que estás analizando y verifica su vigencia directamente con el proveedor.</AccessibleText>
+      </View>
+    </ScreenLayout>
+  );
+}
+
+const styles = StyleSheet.create({
+  sectionTitle: { color: COLORS.ink, fontSize: 18, lineHeight: 24, fontWeight: '700', marginTop: 2 },
+  searchInput: {
+    backgroundColor: COLORS.surface,
+    borderColor: COLORS.softPurple,
+    borderWidth: 1,
+    borderRadius: 12,
+    color: COLORS.ink,
+    fontSize: 16,
+    minHeight: 48,
+    paddingHorizontal: 14,
+  },
+  categoryList: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  categoryButton: {
+    borderColor: COLORS.purple,
+    borderWidth: 1,
+    borderRadius: 20,
+    backgroundColor: COLORS.surface,
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+  },
+  categoryButtonSelected: { backgroundColor: COLORS.deepPurple, borderColor: COLORS.deepPurple },
+  categoryText: { color: COLORS.ink, fontSize: 14, fontWeight: '600' },
+  categoryTextSelected: { color: COLORS.white },
+  group: { gap: 8 },
+  categoryHeading: { color: COLORS.deepPurple, fontSize: 19, lineHeight: 25, fontWeight: '700', marginTop: 6 },
+  termCard: {
+    backgroundColor: COLORS.surface,
+    borderColor: COLORS.softPurple,
+    borderWidth: 1,
+    borderRadius: 14,
+    overflow: 'hidden',
+  },
+  termButton: { flexDirection: 'row', alignItems: 'center', minHeight: 54, paddingHorizontal: 14, paddingVertical: 12 },
+  emoji: { fontSize: 20, marginRight: 10 },
+  termName: { color: COLORS.ink, flex: 1, fontSize: 16, fontWeight: '700' },
+  expandIcon: { color: COLORS.deepPurple, fontSize: 22, fontWeight: '700', marginLeft: 8 },
+  details: { borderTopColor: COLORS.softPurple, borderTopWidth: 1, padding: 14, gap: 6 },
+  detailLabel: { color: COLORS.deepPurple, fontSize: 14, fontWeight: '700', marginTop: 5 },
+  detailText: { color: COLORS.ink, fontSize: 15, lineHeight: 22 },
+  sourceCard: { backgroundColor: COLORS.surface, borderColor: COLORS.softPurple, borderWidth: 1, borderRadius: 14, padding: 14, gap: 10 },
+  sourceLink: { minHeight: 44, justifyContent: 'center', paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: COLORS.softPurple },
+  sourceLinkText: { color: COLORS.deepPurple, fontSize: 15, lineHeight: 22, fontWeight: '700', textDecorationLine: 'underline' },
+  note: { color: COLORS.ink, fontSize: 13, lineHeight: 19 },
+});

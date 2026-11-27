@@ -1,0 +1,66 @@
+// Pantalla exclusiva para preferencias de accesibilidad y apariencia.
+import React from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import AccessibleText from '../components/AccessibleText';
+import ScreenLayout from '../components/ScreenLayout';
+import InfoCard from '../components/InfoCard';
+import PrimaryButton from '../components/PrimaryButton';
+import { useMora } from '../context/MoraStore';
+import { COLORS } from '../theme/colors';
+
+export default function SettingsScreen({ navigation }) {
+  const { profile, updateProfile } = useMora();
+  const accessibility = profile?.accessibility || {};
+  const fontSize = accessibility.fontSize || 'normal';
+
+  return (
+    <ScreenLayout title="⚙️ Configuración" navigation={navigation}>
+      <InfoCard title="Personaliza Mora">
+        Ajusta la forma en que ves la aplicación. Tus preferencias se guardan en este dispositivo y también se aplican a las demás pantallas.
+      </InfoCard>
+
+      <View style={styles.card}>
+        <AccessibleText style={styles.sectionTitle}>Tamaño de letra</AccessibleText>
+        <View style={styles.choices}>
+          {[{ key: 'small', label: 'Pequeña' }, { key: 'normal', label: 'Normal' }, { key: 'large', label: 'Grande' }].map((item) => (
+            <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={`Tamaño de letra ${item.label}`} accessibilityState={{ selected: fontSize === item.key }} onPress={() => updateProfile({ accessibility: { fontSize: item.key } })} style={[styles.choice, fontSize === item.key && styles.choiceSelected]}>
+              <AccessibleText style={styles.choiceText}>{item.label}</AccessibleText>
+            </Pressable>
+          ))}
+        </View>
+
+        <Pressable accessibilityRole="switch" accessibilityState={{ checked: Boolean(accessibility.highContrast) }} accessibilityLabel="Alto contraste" onPress={() => updateProfile({ accessibility: { highContrast: !accessibility.highContrast } })} style={styles.settingRow}>
+          <View style={styles.copy}>
+            <AccessibleText style={styles.label}>Alto contraste</AccessibleText>
+            <AccessibleText style={styles.helper}>Refuerza la diferencia entre textos, fondos y controles.</AccessibleText>
+          </View>
+          <AccessibleText style={styles.status}>{accessibility.highContrast ? 'Activado' : 'Desactivado'}</AccessibleText>
+        </Pressable>
+
+        <Pressable accessibilityRole="switch" accessibilityState={{ checked: Boolean(accessibility.reduceMotion) }} accessibilityLabel="Reducir efectos al pulsar" onPress={() => updateProfile({ accessibility: { reduceMotion: !accessibility.reduceMotion } })} style={styles.settingRow}>
+          <View style={styles.copy}>
+            <AccessibleText style={styles.label}>Reducir efectos al pulsar</AccessibleText>
+            <AccessibleText style={styles.helper}>Reduce los cambios visuales al pulsar botones.</AccessibleText>
+          </View>
+          <AccessibleText style={styles.status}>{accessibility.reduceMotion ? 'Activado' : 'Desactivado'}</AccessibleText>
+        </Pressable>
+
+        <PrimaryButton label="Restaurar apariencia original" variant="secondary" onPress={() => updateProfile({ accessibility: { fontSize: 'normal', highContrast: false, reduceMotion: false } })} />
+      </View>
+    </ScreenLayout>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: { padding: 16, gap: 14, borderRadius: 16, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.softPurple },
+  sectionTitle: { color: COLORS.ink, fontSize: 19, lineHeight: 25, fontWeight: '700' },
+  choices: { flexDirection: 'row', gap: 9 },
+  choice: { flex: 1, minHeight: 48, paddingHorizontal: 8, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: COLORS.softPurple, backgroundColor: COLORS.white },
+  choiceSelected: { backgroundColor: COLORS.softPurple, borderWidth: 2, borderColor: COLORS.deepPurple },
+  choiceText: { color: COLORS.ink, fontSize: 15, fontWeight: '700' },
+  settingRow: { minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: COLORS.softPurple },
+  copy: { flex: 1, gap: 3 },
+  label: { color: COLORS.ink, fontSize: 15, lineHeight: 21, fontWeight: '700' },
+  helper: { color: COLORS.ink, fontSize: 15, lineHeight: 22 },
+  status: { color: COLORS.deepPurple, fontSize: 13, fontWeight: '700' },
+});

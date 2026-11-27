@@ -1,0 +1,263 @@
+// screens/FAQScreen.js
+// Pantalla independiente de preguntas frecuentes; la ruta debe integrarse aparte.
+import AccessibleText from '../components/AccessibleText';
+import AccessibleTextInput from '../components/AccessibleTextInput';
+import React, { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import ScreenLayout from '../components/ScreenLayout';
+import { COLORS } from '../theme/colors';
+
+const FAQ_GROUPS = [
+  {
+    title: '👤 Perfil y configuración',
+    questions: [
+      {
+        id: 'profile-temporary',
+        question: '¿Se guardan los datos de mi perfil?',
+        answer: 'Sí. El nombre, los presupuestos y el margen se guardan localmente en este dispositivo mediante AsyncStorage.',
+      },
+      {
+        id: 'currency',
+        question: '¿Puedo cambiar la moneda?',
+        answer: 'No por ahora. La moneda de esta versión está fija en pesos colombianos (COP).',
+      },
+      {
+        id: 'extra-margin',
+        question: '¿Para qué sirve el margen adicional?',
+        answer: 'Es una cantidad adicional que se suma al presupuesto para mostrar una segunda línea de aviso en las gráficas. No es una recomendación.',
+      },
+    ],
+  },
+  {
+    title: '🛍️ Registro de compras',
+    questions: [
+      {
+        id: 'add-purchase',
+        question: '¿Qué puedo agregar a Mis compras?',
+        answer: 'Puedes ingresar el nombre y el valor en COP, indicar si ya compraste el producto y elegir un emoji opcional.',
+      },
+      {
+        id: 'purchase-temporary',
+        question: '¿Se guardan mis datos al cerrar la pantalla?',
+        answer: 'Sí. La lista de compras se guarda localmente en este dispositivo y permanece disponible al volver a abrir la aplicación.',
+      },
+      {
+        id: 'edit-delete',
+        question: '¿Puedo editar o eliminar una compra de la lista?',
+        answer: 'Puedes editar una compra pendiente desde el botón Editar o eliminarla. Antes de eliminarla, Mora te pide confirmar. Si la compra ya está marcada como realizada, no se puede editar.',
+      },
+    ],
+  },
+  {
+    title: '💳 Medios de pago',
+    questions: [
+      {
+        id: 'payment-catalog',
+        question: '¿Qué medios de pago aparecen en el catálogo?',
+        answer: 'Pago de contado, cuotas de la tienda con intereses, cuotas de la tienda sin intereses, tarjeta de crédito y préstamo personal.',
+      },
+      {
+        id: 'interest-unknown',
+        question: '¿Qué hago si no conozco el valor de los intereses?',
+        answer: 'En esta versión debes ingresar la tasa de interés mensual para que Mora pueda calcular la cuota estimada. Si no hay intereses, ingresa 0 cuando el formulario lo permita. Antes de continuar, puedes consultar los conceptos en Aprender.',
+      },
+      {
+        id: 'payment-link',
+        question: '¿La modalidad que selecciono queda asociada a una compra?',
+        answer: 'Sí. Las modalidades y sus formularios se guardan asociadas a la compra seleccionada.',
+      },
+      {
+        id: 'payment-calculation',
+        question: '¿Mora calcula las cuotas o el total pagado?',
+        answer: 'Sí. Mora calcula cuotas, intereses y total estimado con las fórmulas educativas implementadas y los datos que ingreses. No verifica las condiciones reales de bancos o comercios.',
+      },
+      {
+        id: 'recommendation',
+        question: '¿Mora calcula cuál modalidad me conviene?',
+        answer: 'Mora muestra pagos, intereses, cargos ingresados y totales estimados para comparar modalidades. No recomienda cuál elegir ni calcula tu capacidad total de endeudamiento. Las alertas solo comparan los pagos estimados con el presupuesto registrado.',
+      },
+    ],
+  },
+  {
+    title: '📊 Presupuestos y alertas',
+    questions: [
+      {
+        id: 'budget-required',
+        question: '¿Los presupuestos son obligatorios?',
+        answer: 'Puedes guardar presupuestos diario, semanal, mensual y anual en tu perfil. También puedes calcular los otros periodos a partir de uno, si lo deseas.',
+      },
+      {
+        id: 'budget-alerts',
+        question: '¿Recibiré una alerta si supero un presupuesto?',
+        answer: 'Sí. Las gráficas muestran una línea naranja para el presupuesto y una roja para el presupuesto más el margen adicional. Si el gasto supera alguno, aparece un aviso.',
+      },
+      {
+        id: 'budget-periods',
+        question: '¿Los presupuestos diario, semanal y mensual se suman?',
+        answer: 'No se suman entre sí. Cada gráfica compara el gasto del periodo con el presupuesto del mismo periodo.',
+      },
+    ],
+  },
+  {
+    title: '🔎 Fuentes y confiabilidad',
+    questions: [
+      {
+        id: 'sources-coming',
+        question: '¿De dónde viene la información de Mora?',
+        answer: 'Esta sección reunirá las instituciones y documentos utilizados para explicar los conceptos y respaldar los cálculos. Puedes consultar las referencias oficiales desde Aprender. Mora no actualiza automáticamente las tasas ni confirma ofertas.',
+      },
+      {
+        id: 'calculation-limits',
+        question: '¿Los resultados son valores garantizados?',
+        answer: 'No. Son estimaciones educativas basadas en los datos que ingresas y en los supuestos que muestra cada modalidad. Las condiciones reales pueden variar según el comercio o la entidad.',
+      },
+      {
+        id: 'verify-info',
+        question: '¿Mora verifica las tasas de bancos o comercios?',
+        answer: 'No. Mora no consulta automáticamente entidades financieras ni confirma ofertas. Debes verificar las tasas, cargos y condiciones directamente con el proveedor.',
+      },
+    ],
+  },
+  {
+    title: '📈 Resultados y estadísticas',
+    questions: [
+      {
+        id: 'results-data',
+        question: '¿Por qué todavía no veo resultados o estadísticas?',
+        answer: 'Resultados muestra los cálculos individuales y una gráfica comparativa de pagos mensuales y totales estimados para cada modalidad guardada.',
+      },
+      {
+        id: 'results-update',
+        question: '¿Mis compras registradas aparecen en Resultados?',
+        answer: 'Sí. Las compras y sus modalidades se comparten con Resultados mediante el estado persistente de Mora.',
+      },
+      {
+        id: 'learn-screen',
+        question: '¿Dónde encuentro contenido para aprender?',
+        answer: 'Mora incluye una pantalla de aprendizaje separada. Puedes abrir FAQ desde el menú principal de Mora.',
+      },
+    ],
+  },
+];
+
+// La pregunta "¿Se guardan mis datos al cerrar la pantalla?" aclara el comportamiento temporal actual.
+// La pregunta "¿Mora calcula cuál modalidad me conviene?" explica que aún no hay recomendación.
+function normalize(value) {
+  return value
+    .toLocaleLowerCase('es')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+export default function FAQScreen({ navigation }) {
+  const [search, setSearch] = useState('');
+  const [openQuestion, setOpenQuestion] = useState(null);
+  const normalizedSearch = normalize(search.trim());
+
+  const visibleGroups = useMemo(() => FAQ_GROUPS
+    .map((group) => ({
+      ...group,
+      questions: group.questions.filter((item) => {
+        const searchableText = normalize(`${group.title} ${item.question} ${item.answer}`);
+        return !normalizedSearch || searchableText.includes(normalizedSearch);
+      }),
+    }))
+    .filter((group) => group.questions.length > 0), [normalizedSearch]);
+
+  return (
+    <ScreenLayout title="Preguntas frecuentes" navigation={navigation}>
+      <AccessibleText style={styles.intro}>
+        Respuestas sobre lo que está disponible en la versión actual de Mora.
+      </AccessibleText>
+
+      <AccessibleTextInput
+        accessibilityLabel="Buscar preguntas frecuentes"
+        accessibilityHint="Filtra por palabras de la pregunta, la respuesta o la categoría."
+        value={search}
+        onChangeText={setSearch}
+        placeholder="Buscar por palabra clave"
+        placeholderTextColor={COLORS.deepPurple}
+        returnKeyType="search"
+        style={styles.search}
+      />
+
+      {visibleGroups.length === 0 ? (
+        <View style={styles.emptyCard}>
+          <AccessibleText style={styles.emptyText}>No encontramos coincidencias. Prueba con otra palabra.</AccessibleText>
+        </View>
+      ) : visibleGroups.map((group) => (
+        <View key={group.title} style={styles.group}>
+          <AccessibleText style={styles.groupTitle}>{group.title}</AccessibleText>
+          {group.questions.map((item) => {
+            const isOpen = openQuestion === item.id;
+            return (
+              <View key={item.id} style={styles.faqCard}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: isOpen }}
+                  onPress={() => setOpenQuestion(isOpen ? null : item.id)}
+                  style={({ pressed }) => [styles.questionButton, pressed && styles.pressed]}
+                >
+                  <AccessibleText style={styles.question}>{item.question}</AccessibleText>
+                  <AccessibleText style={styles.toggle} accessibilityElementsHidden>
+                    {isOpen ? '−' : '+'}
+                  </AccessibleText>
+                </Pressable>
+                {isOpen ? <AccessibleText style={styles.answer}>{item.answer}</AccessibleText> : null}
+              </View>
+            );
+          })}
+        </View>
+      ))}
+    </ScreenLayout>
+  );
+}
+
+const styles = StyleSheet.create({
+  intro: { color: COLORS.ink, fontSize: 17, lineHeight: 25 },
+  search: {
+    minHeight: 48,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: COLORS.purple,
+    borderRadius: 12,
+    color: COLORS.ink,
+    backgroundColor: COLORS.white,
+    fontSize: 16,
+  },
+  group: { gap: 9 },
+  groupTitle: { color: COLORS.deepPurple, fontSize: 19, lineHeight: 25, fontWeight: '700', marginTop: 4 },
+  faqCard: {
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: COLORS.softPurple,
+    borderRadius: 13,
+    backgroundColor: COLORS.surface,
+  },
+  questionButton: {
+    minHeight: 54,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  question: { flex: 1, color: COLORS.ink, fontSize: 16, lineHeight: 23, fontWeight: '700' },
+  toggle: { color: COLORS.deepPurple, fontSize: 24, lineHeight: 28, fontWeight: '600' },
+  answer: {
+    paddingHorizontal: 14,
+    paddingBottom: 14,
+    color: COLORS.ink,
+    fontSize: 16,
+    lineHeight: 24,
+  },
+  emptyCard: {
+    padding: 16,
+    borderRadius: 13,
+    borderWidth: 1,
+    borderColor: COLORS.softPurple,
+    backgroundColor: COLORS.surface,
+  },
+  emptyText: { color: COLORS.ink, fontSize: 15, lineHeight: 22 },
+  pressed: { opacity: 0.75 },
+});

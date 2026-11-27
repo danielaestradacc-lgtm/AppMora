@@ -1,0 +1,221 @@
+// Tutorial paso a paso de Mora, con lenguaje claro y apoyos visuales.
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Image, StyleSheet, View } from 'react-native';
+import AccessibleText from '../components/AccessibleText';
+import ScreenLayout from '../components/ScreenLayout';
+import PrimaryButton from '../components/PrimaryButton';
+import { COLORS } from '../theme/colors';
+
+const MENU_ITEMS = [
+  { label: 'Perfil: tu nombre, avatar y presupuestos.', image: require('../assets/icono_perfil.png') },
+  { label: 'Mis deseos de compra: lo que quieres revisar.', image: require('../assets/icono_compras.png') },
+  { label: 'Mis opciones: formas de pago para una compra.', image: require('../assets/icono_opciones.png') },
+  { label: 'Resultados: cálculos y gráficas de la compra elegida.', image: require('../assets/icono_resultados.png') },
+  { label: 'Aprender y FAQ: explicaciones y respuestas.', image: require('../assets/icono_aprender.png') },
+  { label: 'Configuración: tamaño de letra y ayudas de accesibilidad.', image: null, emoji: '⚙️' },
+];
+
+const STEPS = [
+  {
+    icon: '👋', title: '¡Hola! Soy Mora', subtitle: 'Aprendamos juntos',
+    body: 'Mora te acompaña para conocer la aplicación y aprender sobre tus compras y distintas formas de pago.',
+    points: ['Puedes avanzar paso a paso y volver cuando quieras.', 'No necesitas saber de finanzas para comenzar.'],
+    tip: 'Mora es una herramienta educativa. Tú decides qué hacer con la información.',
+  },
+  {
+    icon: '🍇', title: '¿Qué es Mora?', subtitle: '¿Para qué sirve?',
+    body: 'Mora es una aplicación educativa que te ayuda a organizar las compras que quieres hacer y comparar distintas formas de pagarlas. También permite revisar cómo los pagos estimados se relacionan con el presupuesto que registraste.',
+    points: ['Anota lo que quieres comprar.', 'Compara modalidades con los datos que ingreses.', 'Revisa los resultados para entender las diferencias.'],
+    tip: 'Mora no es un banco ni ofrece productos financieros. Sus cálculos son estimaciones basadas en tus datos.',
+  },
+  {
+    id: 'menu', icon: '🧭', title: 'Conoce el menú', subtitle: 'Este es el mapa de Mora',
+    body: 'En el menú principal puedes abrir las distintas partes de la aplicación.',
+    points: [],
+    tip: 'Toca el acceso que quieras usar. Puedes volver al menú cuando lo necesites.',
+  },
+  {
+    icon: '👤', title: 'Completa tu perfil', subtitle: 'Empieza con tus datos y presupuesto',
+    body: 'En Perfil puedes elegir tu avatar, escribir tu nombre y configurar el presupuesto que quieres usar como referencia.',
+    points: ['Elige tu avatar y, si quieres, escribe tu nombre.', 'Selecciona el periodo de tu presupuesto e ingresa la cantidad.', 'Escribe solo números, sin puntos, comas ni símbolos. Por ejemplo: 25000.'],
+    tip: 'Puedes volver a Perfil cuando quieras para revisar o cambiar tus datos.',
+  },
+  {
+    icon: '🛍️', title: 'Agrega un deseo de compra', subtitle: 'Escribe qué quieres comprar',
+    body: 'Entra en Mis deseos de compra y agrega el producto que quieres revisar.',
+    points: ['Nombre: escribe qué producto es.', 'Valor: ingresa el precio.', 'Estado: indica si ya lo compraste o todavía está pendiente.', 'Categoría: elige una de las cinco categorías para reconocerlo.'],
+    tip: 'Tus datos se guardan automáticamente en este dispositivo, excepto en Mis opciones: allí debes tocar “Guardar modalidades”.',
+  },
+  {
+    icon: '💳', title: 'Elige cómo podrías pagar', subtitle: 'Vamos a Mis opciones',
+    body: 'Selecciona el deseo de compra que quieres comparar y abre Mis opciones. Escoge las modalidades que quieras revisar y completa los datos que se solicitan.',
+    points: ['Pago de contado: pagas todo de una vez.', 'Cuotas de tienda con o sin intereses: divides el pago según los datos que ingreses.', 'Tarjeta de crédito o préstamo: registra los datos de la modalidad que quieres simular.'],
+    tip: 'Guarda las modalidades cuando termines. Los resultados son estimaciones y dependen de los datos que ingresaste.',
+  },
+  {
+    icon: '🧾', title: 'Revisa tus resultados', subtitle: 'Mira cuánto pagarías',
+    body: 'En Resultados elige la compra que quieres revisar. Si llegaste desde una compra reciente, Mora abre directamente esa compra.',
+    points: ['Verás cuánto pagarías con cada modalidad guardada.', 'Podrás revisar la cuota, el total estimado y la duración cuando estén disponibles.', 'Los gráficos comparan los pagos estimados con los presupuestos que registraste.'],
+    tip: 'Si no aparece una modalidad, vuelve a Mis opciones, completa sus datos y guárdala.',
+  },
+  {
+    icon: '📚', title: 'Aprende y pide ayuda', subtitle: 'Explora a tu ritmo',
+    body: 'En Aprender encontrarás vocabulario financiero explicado con ejemplos cotidianos. En FAQ puedes consultar respuestas sobre el uso de Mora.',
+    points: ['En Configuración puedes cambiar el tamaño de letra y otras ayudas de accesibilidad.', 'Puedes volver al tutorial cuando necesites recordar cómo usar la aplicación.'],
+    tip: 'Ve con calma. Lee cada paso y toca un botón a la vez.',
+  },
+];
+
+function progressColor(progress) {
+  const start = [220, 53, 69]; // rojo
+  const end = [40, 145, 90]; // verde
+  const amount = Math.max(0, Math.min(1, progress));
+  const rgb = start.map((value, index) => Math.round(value + (end[index] - value) * amount));
+  return `rgb(${rgb.join(',')})`;
+}
+
+export default function TutorialScreen({ navigation, onComplete }) {
+  const [currentStep, setCurrentStep] = useState(0);
+  const [isComplete, setIsComplete] = useState(false);
+  const [showStars, setShowStars] = useState(false);
+  const starMotion = useRef(new Animated.Value(0)).current;
+  const step = STEPS[currentStep];
+
+  useEffect(() => {
+    if (!isComplete) return undefined;
+    setShowStars(true);
+    starMotion.setValue(0);
+    const animation = Animated.timing(starMotion, {
+      toValue: 1,
+      duration: 2200,
+      useNativeDriver: true,
+    });
+    animation.start();
+    const timeout = setTimeout(() => setShowStars(false), 2600);
+    return () => {
+      animation.stop();
+      clearTimeout(timeout);
+    };
+  }, [isComplete, starMotion]);
+  const isFirst = currentStep === 0;
+  const progress = isComplete ? 1 : (currentStep + 1) / STEPS.length;
+
+  function finishTutorial() {
+    onComplete?.();
+    setIsComplete(true);
+  }
+
+  return (
+    <ScreenLayout title="Tutorial de Mora" navigation={navigation}>
+      <View style={styles.container}>
+        {!isComplete ? <>
+          <View style={styles.welcomeRow}>
+            <Image source={require('../assets/mora_inicio.png')} style={styles.mascot} resizeMode="contain" accessible accessibilityLabel="Mora, la mascota de la aplicación" />
+            <View style={styles.welcomeText}>
+              <AccessibleText style={styles.welcomeTitle}>Aprendamos juntos</AccessibleText>
+              <AccessibleText style={styles.welcomeBody}>Un paso a la vez. Puedes avanzar o volver cuando quieras.</AccessibleText>
+            </View>
+          </View>
+          <View style={styles.progressHeader}>
+            <AccessibleText style={styles.stepCount}>Paso {currentStep + 1} de {STEPS.length}</AccessibleText>
+            <AccessibleText style={styles.progressLabel}>{Math.round(progress * 100)}% completado</AccessibleText>
+          </View>
+          <View accessibilityRole="progressbar" accessibilityValue={{ min: 1, max: STEPS.length, now: currentStep + 1 }} style={styles.progressTrack}>
+            <View style={[styles.progressFill, { width: `${progress * 100}%`, backgroundColor: progressColor(progress) }]} />
+          </View>
+          <View style={styles.contentCard}>
+            <AccessibleText style={styles.icon}>{step.icon}</AccessibleText>
+            <AccessibleText style={styles.subtitle}>{step.subtitle}</AccessibleText>
+            <AccessibleText accessibilityRole="header" style={styles.heading}>{step.title}</AccessibleText>
+            <AccessibleText style={styles.body}>{step.body}</AccessibleText>
+            {step.id === 'menu' ? <View style={styles.menuItems}>
+              {MENU_ITEMS.map((item) => <View key={item.label} style={styles.menuItem}>
+                {item.image ? <Image source={item.image} style={styles.menuIcon} resizeMode="contain" /> : <AccessibleText style={styles.menuEmoji}>{item.emoji}</AccessibleText>}
+                <AccessibleText style={styles.pointText}>{item.label}</AccessibleText>
+              </View>)}
+            </View> : <View style={styles.pointsList}>
+              {step.points.map((point, index) => <View key={`${currentStep}-${index}`} style={styles.pointRow}>
+                <AccessibleText style={styles.bullet}>•</AccessibleText>
+                <AccessibleText style={styles.pointText}>{point}</AccessibleText>
+              </View>)}
+            </View>}
+            <View style={styles.tipCard}>
+              <AccessibleText style={styles.tipTitle}>💡 Recuerda</AccessibleText>
+              <AccessibleText style={styles.tipText}>{step.tip}</AccessibleText>
+            </View>
+          </View>
+          <View style={styles.navigationButtons}>
+            <View style={styles.buttonColumn}><PrimaryButton label={isFirst ? 'Volver' : 'Anterior'} variant="secondary" onPress={() => isFirst ? navigation.back() : setCurrentStep(value => Math.max(0, value - 1))} /></View>
+            <View style={styles.buttonColumn}><PrimaryButton label={currentStep === STEPS.length - 1 ? 'Completar tutorial' : 'Siguiente'} onPress={() => currentStep === STEPS.length - 1 ? finishTutorial() : setCurrentStep(value => Math.min(STEPS.length - 1, value + 1))} /></View>
+          </View>
+        </> : <View style={styles.completeCard}>
+          {showStars ? <View pointerEvents="none" style={styles.starField}>
+            {['✦', '★', '✧', '✦', '★', '✧', '✦'].map((star, index) => {
+              const translateY = starMotion.interpolate({ inputRange: [0, 1], outputRange: [24 + (index % 3) * 12, -72 - (index % 2) * 28] });
+              const opacity = starMotion.interpolate({ inputRange: [0, 0.15, 0.8, 1], outputRange: [0, 1, 1, 0] });
+              return <Animated.Text key={`${star}-${index}`} style={[styles.star, { left: `${50 + (index - 3) * 11}%`, opacity, transform: [{ translateY }] }]}>{star}</Animated.Text>;
+            })}
+          </View> : null}
+          <View style={styles.achievementMark}><AccessibleText style={styles.achievementEmoji}>🏆</AccessibleText></View>
+          <AccessibleText style={styles.achievementEyebrow}>¡UN GRAN PASO!</AccessibleText>
+          <Image source={require('../assets/mora_inicio.png')} style={styles.completeMascot} resizeMode="contain" accessible accessibilityLabel="Mora te felicita" />
+          <AccessibleText style={styles.completeTitle}>¡Felicidades!</AccessibleText>
+          <AccessibleText style={styles.completeHeading}>Ya completaste el tutorial</AccessibleText>
+          <AccessibleText style={styles.progressReward}>Tutorial completado · 100%</AccessibleText>
+          <View style={styles.rewardTrack}><View style={styles.rewardFill} /></View>
+          <AccessibleText style={styles.completeBody}>¡Ya diste el primer paso! Ahora puedes completar tu perfil o empezar a explorar Mora.</AccessibleText>
+          <View style={styles.completeActions}>
+            <PrimaryButton label="Empezar mi perfil" onPress={() => navigation.go('profile')} />
+            <PrimaryButton label="Continuar al menú principal" variant="secondary" onPress={() => navigation.home()} />
+          </View>
+        </View>}
+      </View>
+    </ScreenLayout>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { gap: 16, paddingBottom: 16 },
+  welcomeRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 16, backgroundColor: COLORS.surface },
+  mascot: { width: 76, height: 76 },
+  welcomeText: { flex: 1, gap: 4 },
+  welcomeTitle: { color: COLORS.deepPurple, fontSize: 20, lineHeight: 27, fontWeight: '800' },
+  welcomeBody: { color: COLORS.ink, fontSize: 16, lineHeight: 23 },
+  progressHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  stepCount: { color: COLORS.deepPurple, fontSize: 16, fontWeight: '800' },
+  progressLabel: { color: COLORS.ink, fontSize: 15 },
+  progressTrack: { height: 10, overflow: 'hidden', borderRadius: 10, backgroundColor: COLORS.softPurple },
+  progressFill: { height: '100%', borderRadius: 10 },
+  contentCard: { padding: 18, gap: 12, borderRadius: 17, borderWidth: 1, borderColor: COLORS.softPurple, backgroundColor: COLORS.surface },
+  icon: { fontSize: 38, lineHeight: 48 },
+  subtitle: { color: COLORS.deepPurple, fontSize: 15, lineHeight: 22, fontWeight: '800' },
+  heading: { color: COLORS.ink, fontSize: 26, lineHeight: 34, fontWeight: '800' },
+  body: { color: COLORS.ink, fontSize: 18, lineHeight: 28 },
+  pointsList: { gap: 9, paddingTop: 2 },
+  pointRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  bullet: { color: COLORS.deepPurple, fontSize: 22, lineHeight: 28, fontWeight: '800' },
+  pointText: { flex: 1, color: COLORS.ink, fontSize: 17, lineHeight: 26 },
+  menuItems: { gap: 10, paddingTop: 2 },
+  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  menuIcon: { width: 30, height: 30 },
+  menuEmoji: { width: 30, fontSize: 24, textAlign: 'center' },
+  tipCard: { padding: 14, gap: 7, borderRadius: 12, backgroundColor: COLORS.background },
+  tipTitle: { color: COLORS.deepPurple, fontSize: 17, lineHeight: 24, fontWeight: '800' },
+  tipText: { color: COLORS.ink, fontSize: 16, lineHeight: 25 },
+  navigationButtons: { flexDirection: 'row', gap: 10 },
+  buttonColumn: { flex: 1 },
+  completeCard: { position: 'relative', overflow: 'hidden', alignItems: 'center', padding: 24, gap: 14, borderRadius: 24, backgroundColor: '#FFF9E9', borderWidth: 2, borderColor: '#E9C66B', minHeight: 500, justifyContent: 'center' },
+  starField: { ...StyleSheet.absoluteFillObject, zIndex: 2 },
+  star: { position: 'absolute', top: '48%', color: '#D99A16', fontSize: 27, fontWeight: '800' },
+  achievementMark: { width: 58, height: 58, borderRadius: 29, backgroundColor: '#F8E6A7', alignItems: 'center', justifyContent: 'center' },
+  achievementEmoji: { fontSize: 30 },
+  achievementEyebrow: { color: '#95620A', fontSize: 14, fontWeight: '900', letterSpacing: 1.5 },
+  progressReward: { color: '#287A4B', fontSize: 16, fontWeight: '800' },
+  rewardTrack: { width: '100%', height: 12, borderRadius: 8, backgroundColor: '#D9EBD9', overflow: 'hidden' },
+  rewardFill: { width: '100%', height: '100%', borderRadius: 8, backgroundColor: '#29945A' },
+  completeMascot: { width: 120, height: 120 },
+  completeTitle: { color: COLORS.deepPurple, fontSize: 30, lineHeight: 38, fontWeight: '800', textAlign: 'center' },
+  completeHeading: { color: COLORS.ink, fontSize: 22, lineHeight: 30, fontWeight: '800', textAlign: 'center' },
+  completeBody: { color: COLORS.ink, fontSize: 17, lineHeight: 25, textAlign: 'center' },
+  completeActions: { width: '100%', gap: 10 },
+});

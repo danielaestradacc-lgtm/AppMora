@@ -1,0 +1,171 @@
+// Configuración de modalidades por compra; cada formulario se guarda de manera independiente.
+import React, { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import AccessibleText from '../components/AccessibleText';
+import AccessibleTextInput from '../components/AccessibleTextInput';
+import ScreenLayout from '../components/ScreenLayout';
+import PrimaryButton from '../components/PrimaryButton';
+import { PAYMENT_METHODS } from '../data/paymentMethods';
+import { useMora } from '../context/MoraStore';
+import { COLORS } from '../theme/colors';
+
+const EMPTY = {};
+const numeric = (value) => Number(String(value ?? '').trim().replace(',', '.'));
+const labels = {
+  installmentCount: '¿En cuántos pagos lo dividirás?', monthlyRate: 'Interés mensual (%)',
+  fixedMonthlyPayment: '¿Cuánto pagarás cada mes? (COP)', managementFee: 'Cargo adicional mensual (COP; escribe 0 si no aplica)',
+  amortizationPercent: 'Porcentaje del valor inicial de la compra que amortizarás cada mes (%)',
+  minimumFloor: 'Valor base del pago mínimo (COP)',
+};
+
+export default function PaymentOptionsScreen({ navigation }) {
+  const { purchases, savePurchaseOptions } = useMora();
+  const [purchaseId, setPurchaseId] = useState(null);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [valuesByMethod, setValuesByMethod] = useState({});
+  const [notice, setNotice] = useState('');
+  const [savedForPurchaseId, setSavedForPurchaseId] = useState(null);
+  const selectedPurchase = purchases.find((item) => item.id === purchaseId);
+
+  useEffect(() => {
+    if (!purchaseId && purchases.length) {
+      const first = purchases.find((item) => !item.purchased);
+      if (first) setPurchaseId(first.id);
+    }
+  }, [purchases, purchaseId]);
+
+  useEffect(() => {
+    if (!selectedPurchase) return;
+    const saved = Array.isArray(selectedPurchase.options) ? selectedPurchase.options : [];
+    setSelectedIds(saved.map((item) => item.methodId));
+    const values = {};
+    saved.forEach((item) => { values[item.methodId] = { ...(item.formData || {}) }; });
+    setValuesByMethod(values);
+    setNotice('');
+  }, [purchaseId]);
+
+  const choosePurchase = (id) => { setPurchaseId(id); setSelectedIds([]); setValuesByMethod({}); setNotice(''); setSavedForPurchaseId(null); };
+  const update = (methodId, key, value) => {
+    setValuesByMethod((current) => ({ ...current, [methodId]: { ...(current[methodId] || EMPTY), [key]: value } }));
+    setNotice('');
+  };
+  const toggle = (id) => {
+    setSelectedIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id]);
+    setValuesByMethod((current) => ({ ...current, [id]: current[id] || {} }));
+    setNotice('');
+  };
+  const getValues = (id) => id === 'personal_loan'
+    ? { loanKind: 'formal', ...(valuesByMethod[id] || EMPTY) }
+    : (valuesByMethod[id] || EMPTY);
+
+  const validate = () => {
+    if (!selectedPurchase) return 'Primero selecciona una compra.';
+    if (!selectedIds.length) return 'Selecciona al menos una modalidad.';
+    for (const id of selectedIds) {
+      const v = getValues(id);
+      const method = PAYMENT_METHODS.find((item) => item.id === id);
+      if (id === 'store_installments_no_interest' || id === 'store_installments_with_interest' || (id === 'credit_card' && v.cardMode === 'deferred')) {
+        if (!(numeric(v.installmentCount) > 0)) return `Completa el número de cuotas de ${method.name}.`;
+      }
+      if (id === 'store_installments_with_interest' && v.managementFee !== '' && v.managementFee !== undefined && numeric(v.managementFee) < 0) return 'El cargo mensual no puede ser negativo.';
+      if (id === 'store_installments_with_interest' && !['simple', 'compound'].includes(v.interestType)) return 'Indica cómo se calcularán los intereses: sobre el valor inicial o sobre el saldo que va quedando.';
+      if ((id === 'store_installments_with_interest' || id === 'personal_loan' || (id === 'credit_card' && v.cardMode)) && (v.monthlyRate === '' || v.monthlyRate === undefined || !(numeric(v.monthlyRate) >= 0))) return `Escribe el porcentaje de interés mensual de ${method.name}. Si no hay intereses, escribe 0.`;
+      
+      if (id === 'personal_loan' && v.managementFee !== '' && v.managementFee !== undefined && numeric(v.managementFee) < 0) return 'El cargo mensual no puede ser negativo.';
+      if (id === 'personal_loan' && !['calculated_payment', 'entered_payment'].includes(v.loanMode)) return 'Elige cómo definirás la cuota del préstamo personal.';
+      if (id === 'personal_loan' && v.loanMode === 'entered_payment' && !(numeric(v.fixedMonthlyPayment) > 0)) return 'Ingresa el valor de la cuota fija mensual.';
+      if (id === 'credit_card' && !['revolving', 'deferred'].includes(v.cardMode)) return 'Elige si pagarás el mínimo de la tarjeta o dividirás la compra en cuotas.';
+      if (id === 'credit_card' && v.cardMode === 'revolving') {
+        if (!(numeric(v.amortizationPercent) > 0)) return 'Escribe qué porcentaje del valor inicial de la compra amortizarás cada mes.';
+        if (v.minimumFloor === '' || v.minimumFloor === undefined || numeric(v.minimumFloor) < 0) return 'Escribe el valor base del pago mínimo. Puede ser 0.';
+        if (v.managementFee === '' || v.managementFee === undefined || numeric(v.managementFee) < 0) return 'Escribe el cobro mensual por manejo. Puede ser 0.';
+      }
+    }
+    return null;
+  };
+  const save = () => {
+    const error = validate();
+    if (error) { setNotice(error); return; }
+    savePurchaseOptions(purchaseId, selectedIds.map((methodId) => ({ methodId, formData: { ...getValues(methodId) } })));
+    setSavedForPurchaseId(purchaseId);
+    setNotice('Modalidades guardadas. Ya puedes ver los resultados de esta compra.');
+  };
+
+  const field = (methodId, key, placeholder = '') => (
+    <View key={key} style={styles.field}>
+      <AccessibleText style={styles.label}>{labels[key]}</AccessibleText>
+      <AccessibleText style={styles.inputHint}>{['monthlyRate', 'amortizationPercent'].includes(key) ? 'Puedes usar punto o coma para los decimales. Ejemplo: 2,5 o 2.5.' : 'Escribe solo números, sin puntos, comas ni símbolos.'}</AccessibleText>
+      <AccessibleTextInput accessibilityLabel={labels[key]} value={String(getValues(methodId)[key] ?? '')}
+        onChangeText={(value) => {
+          if (['monthlyRate', 'amortizationPercent'].includes(key)) {
+            const cleaned = value.replace(/,/g, '.').replace(/[^0-9.]/g, '');
+            const parts = cleaned.split('.');
+            update(methodId, key, parts.length > 1 ? `${parts.shift()}.${parts.join('')}` : cleaned);
+          } else {
+            update(methodId, key, value.replace(/\D/g, ''));
+          }
+        }}
+        keyboardType={['monthlyRate', 'amortizationPercent'].includes(key) ? 'decimal-pad' : 'numeric'} placeholder={placeholder || 'Escribe un valor'} placeholderTextColor="#9876A9" style={styles.input} />
+    </View>
+  );
+  const choices = (methodId, key, items) => (
+    <View style={styles.field}><AccessibleText style={styles.label}>{key === 'interestType' ? '¿Sobre qué valor se calcula el interés?' : key === 'loanMode' ? '¿Cómo quieres definir el pago mensual?' : key === 'loanKind' ? '¿Qué tipo de préstamo vas a simular?' : key === 'cardMode' ? '¿Cómo pagarás con la tarjeta?' : 'Selecciona una opción'}</AccessibleText>
+      <View style={styles.choiceRow}>{items.map(([value, title]) => <Pressable key={value} accessibilityRole="radio" accessibilityState={{ selected: getValues(methodId)[key] === value }} onPress={() => update(methodId, key, value)} style={[styles.choice, getValues(methodId)[key] === value && styles.choiceActive]}><AccessibleText style={styles.choiceText}>{title}</AccessibleText></Pressable>)}</View>
+    </View>
+  );
+
+  const renderForm = (method) => {
+    const id = method.id;
+    const v = getValues(id);
+    if (id === 'cash_full') return <AccessibleText style={styles.helper}>Pagas todo el valor de la compra una sola vez. En esta versión no se incluyen descuentos.</AccessibleText>;
+    if (id === 'store_installments_no_interest') return <>{field(id, 'installmentCount')}</>;
+    if (id === 'store_installments_with_interest') return <>{field(id, 'installmentCount')}{choices(id, 'interestType', [['simple', 'Sobre el capital inicial' ], ['compound', 'Sobre el saldo pendiente (cuota fija)' ]])}{field(id, 'monthlyRate')}{field(id, 'managementFee')}</>;
+    if (id === 'personal_loan') return <>{choices(id, 'loanKind', [['formal', 'Préstamo de una entidad'], ['informal', 'Préstamo informal / acuerdo personal']])}<AccessibleText style={styles.helper}>Registra las condiciones que te hayan informado. Para un acuerdo informal, deja por escrito el capital, la tasa, los cargos, la cuota y el número de pagos.</AccessibleText>{choices(id, 'loanMode', [['calculated_payment', 'Calcular el pago mensual'], ['entered_payment', 'Ya conozco cuánto pagaré al mes']])}{v.loanMode === 'calculated_payment' ? <>{field(id, 'installmentCount')}<AccessibleText style={styles.helper}>Con el número de pagos y el interés mensual, Mora estimará una cuota fija sobre el saldo pendiente.</AccessibleText></> : field(id, 'fixedMonthlyPayment')}{field(id, 'monthlyRate')}{field(id, 'managementFee')}{v.loanMode === 'entered_payment' ? <AccessibleText style={styles.helper}>Mora separará intereses, cargo mensual y reducción de capital para mostrar el saldo pendiente.</AccessibleText> : null}</>;
+    if (id === 'credit_card') return <>{choices(id, 'cardMode', [['revolving', 'Pago mínimo de la tarjeta' ], ['deferred', 'Dividir la compra en cuotas' ]])}{field(id, 'monthlyRate')}{v.cardMode === 'deferred' ? <>{field(id, 'installmentCount')}{field(id, 'managementFee')}</> : v.cardMode === 'revolving' ? <>{field(id, 'amortizationPercent')}{field(id, 'minimumFloor')}{field(id, 'managementFee')}<AccessibleText style={styles.helper}>Mora calculará el porcentaje sobre el valor inicial de la compra y le sumará los intereses del saldo pendiente y el cobro de manejo. Si esa suma es menor que el valor base, usará el valor base como pago mínimo.</AccessibleText></> : null}</>;
+    return null;
+  };
+
+  return <ScreenLayout title="Mis opciones" navigation={navigation}>
+    <View style={styles.infoBox}><AccessibleText style={styles.infoTitle}>Vamos paso a paso</AccessibleText><AccessibleText style={styles.helper}>Primero elige una compra. Después marca las formas de pago que quieras comparar y completa los datos que conozcas.</AccessibleText><PrimaryButton label="Aprender antes de comenzar" variant="secondary" onPress={() => navigation.go('learn')} /></View>
+    <View style={styles.panel}>
+      <AccessibleText style={styles.heading}>1. Elige qué compra quieres comparar</AccessibleText>
+      {purchases.length === 0 ? <AccessibleText style={styles.helper}>Todavía no tienes compras. Primero agrega una en Mis compras.</AccessibleText> : purchases.map((purchase) => <Pressable key={purchase.id} disabled={purchase.purchased} onPress={() => choosePurchase(purchase.id)} style={[styles.purchase, purchaseId === purchase.id && styles.selected, purchase.purchased && styles.disabled]}><AccessibleText style={styles.methodName}>{purchase.icon || '🛍️'} {purchase.name}</AccessibleText><AccessibleText style={styles.helper}>COP {new Intl.NumberFormat('es-CO').format(Number(purchase.amount) || 0)} · {purchase.purchased ? 'Ya comprada' : purchaseId === purchase.id ? 'Seleccionada ✓' : 'Pendiente'}</AccessibleText></Pressable>)}
+    </View>
+    {selectedPurchase && !selectedPurchase.purchased ? <>
+      <View style={styles.panel}><AccessibleText style={styles.heading}>2. ¿Cómo podrías pagarla?</AccessibleText><AccessibleText style={styles.helper}>Marca una o varias opciones. Así podrás comparar cuánto pagarías con cada una.</AccessibleText>
+        {PAYMENT_METHODS.map((method) => { const active = selectedIds.includes(method.id); return <View key={method.id} style={[styles.purchase, active && styles.selected]}><Pressable accessibilityRole="checkbox" accessibilityState={{ checked: active }} onPress={() => toggle(method.id)} style={styles.methodToggle}><AccessibleText style={[styles.checkMark, active && styles.checkMarkActive]}>{active ? '✓' : ''}</AccessibleText><View style={styles.methodCopy}><AccessibleText style={[styles.methodName, active && styles.activeMethodName]}>{method.icon} {method.name}</AccessibleText><AccessibleText style={styles.helper}>{method.explanation}</AccessibleText></View></Pressable>{active ? <View style={styles.inlineForm}>{renderForm(method)}</View> : null}</View>; })}
+      </View>
+      {notice ? <AccessibleText accessibilityLiveRegion="polite" style={styles.notice}>{notice}</AccessibleText> : null}
+      <PrimaryButton label="Guardar modalidades" onPress={save} />
+      {(savedForPurchaseId === purchaseId || (selectedPurchase?.options?.length > 0 && !notice)) && selectedPurchase ? <PrimaryButton label="Ver resultados" variant="secondary" onPress={() => navigation.go('result', { purchaseId })} /> : null}
+    </> : null}
+    {notice && (!selectedPurchase || selectedPurchase.purchased) ? <AccessibleText style={styles.notice}>{notice}</AccessibleText> : null}
+    <AccessibleText style={styles.footer}>Cuando te pidamos un porcentaje, escríbelo como número mensual. Los resultados son estimaciones y dependen de la información que ingreses.</AccessibleText>
+  </ScreenLayout>;
+}
+
+const styles = StyleSheet.create({
+  panel: { backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.softPurple, borderRadius: 15, padding: 15, gap: 12 },
+  heading: { color: COLORS.ink, fontSize: 19, fontWeight: '700' },
+  purchase: { padding: 13, borderWidth: 1, borderColor: COLORS.softPurple, borderRadius: 11, gap: 10, backgroundColor: COLORS.white },
+  methodToggle: { flexDirection: 'row', alignItems: 'flex-start', gap: 11 },
+  methodCopy: { flex: 1, gap: 5 },
+  checkMark: { width: 32, height: 32, borderRadius: 8, borderWidth: 2, borderColor: COLORS.purple, color: COLORS.white, fontSize: 23, lineHeight: 28, fontWeight: '900', textAlign: 'center', overflow: 'hidden' },
+  checkMarkActive: { backgroundColor: COLORS.deepPurple, borderColor: COLORS.deepPurple, width: 38, height: 38, fontSize: 28, lineHeight: 34 },
+  activeMethodName: { fontSize: 18 },
+  inlineForm: { marginLeft: 4, paddingTop: 12, borderTopWidth: 1, borderTopColor: COLORS.softPurple, gap: 12 },
+  selected: { borderColor: COLORS.deepPurple, borderWidth: 2, backgroundColor: '#F6EAFB' },
+  disabled: { opacity: 0.45 },
+  methodName: { color: COLORS.deepPurple, fontSize: 16, fontWeight: '700' },
+  helper: { color: COLORS.ink, fontSize: 16, lineHeight: 24 },
+  infoBox: { backgroundColor: '#F1E2FA', borderColor: COLORS.purple, borderWidth: 1.5, borderRadius: 14, padding: 15, gap: 9 },
+  infoTitle: { color: COLORS.ink, fontSize: 17, fontWeight: '700' },
+  field: { gap: 6 }, inputHint: { color: COLORS.ink, fontSize: 13, lineHeight: 18 }, label: { color: COLORS.ink, fontSize: 16, lineHeight: 23, fontWeight: '700' },
+  input: { minHeight: 46, paddingHorizontal: 12, borderRadius: 9, borderWidth: 1, borderColor: COLORS.softPurple, backgroundColor: COLORS.white, color: COLORS.ink, fontSize: 16 },
+  choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  choice: { paddingVertical: 10, paddingHorizontal: 13, borderRadius: 9, borderWidth: 1, borderColor: COLORS.softPurple, backgroundColor: COLORS.white },
+  choiceActive: { backgroundColor: COLORS.softPurple, borderColor: COLORS.deepPurple },
+  choiceText: { color: COLORS.ink, fontWeight: '600' },
+  notice: { color: COLORS.deepPurple, fontWeight: '700', lineHeight: 21 },
+  footer: { color: COLORS.ink, fontSize: 14, lineHeight: 21, textAlign: 'center' },
+});

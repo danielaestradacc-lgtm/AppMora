@@ -1,0 +1,44 @@
+import AccessibleText from './AccessibleText';
+import React from 'react';
+import { Image, Pressable, StyleSheet, Text } from 'react-native';
+import { COLORS } from '../theme/colors';
+
+// Baldosa del menú: utiliza los PNG originales ya recortados del proyecto.
+export default function DestinationTile({ label, imageSource, emoji, wide = false, onPress }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.tile, wide && styles.wideTile, pressed && styles.pressed]}
+    >
+      {emoji ? (
+        <Text style={styles.emoji} accessible={false}>{emoji}</Text>
+      ) : (
+        <Image source={imageSource} style={styles.image} resizeMode="contain" accessible={false} />
+      )}
+      <AccessibleText style={styles.label}>{label}</AccessibleText>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  tile: {
+    width: '48%',
+    aspectRatio: 1,
+    minHeight: 145,
+    borderRadius: 18,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.softPurple,
+    padding: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  wideTile: { width: '100%', aspectRatio: 2.05, minHeight: 145 },
+  image: { width: '78%', height: '72%' },
+  emoji: { fontSize: 54, lineHeight: 66 },
+  label: { color: COLORS.ink, fontSize: 16, fontWeight: '700', textAlign: 'center' },
+  pressed: { opacity: 0.78 },
+});

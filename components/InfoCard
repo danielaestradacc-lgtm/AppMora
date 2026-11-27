@@ -1,0 +1,24 @@
+// components/InfoCard.js
+// Tarjeta reutilizable para instrucciones y textos breves, sin entrada de datos.
+import AccessibleText from './AccessibleText';
+import React from 'react';
+import { StyleSheet, Text as NativeText, View } from 'react-native';
+import { COLORS } from '../theme/colors';
+import { useMora } from '../context/MoraStore';
+
+export default function InfoCard({ title, children }) {
+  const { profile } = useMora();
+  const accessibility = profile?.accessibility || {};
+  const highContrast = Boolean(accessibility.highContrast);
+  return <View style={[styles.card, highContrast && styles.highContrastCard]}>
+    {title ? <AccessibleText style={[styles.title, highContrast && styles.highContrastText]}>{title}</AccessibleText> : null}
+    <AccessibleText style={[styles.text, highContrast && styles.highContrastText]}>{children}</AccessibleText>
+  </View>;
+}
+const styles = StyleSheet.create({
+  card: { backgroundColor: COLORS.surface, borderColor: COLORS.softPurple, borderWidth: 1, borderRadius: 16, padding: 16, gap: 8 },
+  title: { color: COLORS.deepPurple, fontSize: 20, lineHeight: 27, fontWeight: '700' },
+  text: { color: COLORS.ink, fontSize: 17, lineHeight: 26 },
+  highContrastCard: { backgroundColor: '#FFFFFF', borderColor: '#111111', borderWidth: 2 },
+  highContrastText: { color: '#111111' },
+});

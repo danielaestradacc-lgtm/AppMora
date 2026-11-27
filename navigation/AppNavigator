@@ -1,0 +1,46 @@
+// navigation/AppNavigator.js
+import React, { useState } from 'react';
+import HomeScreen from '../screens/HomeScreen';
+import TutorialScreen from '../screens/TutorialScreen';
+import DashboardScreen from '../screens/DashboardScreen';
+import ProfileScreen from '../screens/ProfileScreen';
+import PurchaseScreen from '../screens/PurchaseScreen';
+import PaymentOptionsScreen from '../screens/PaymentOptionsScreen';
+import OptionDetailScreen from '../screens/OptionDetailScreen';
+import ResultScreen from '../screens/ResultScreen';
+import LearnScreen from '../screens/LearnScreen';
+import FAQScreen from '../screens/FAQScreen';
+import SettingsScreen from '../screens/SettingsScreen';
+
+export default function AppNavigator({ hasVisitedBefore, onTutorialComplete }) {
+  const [stack, setStack] = useState(['home']);
+  const current = stack[stack.length - 1];
+  const route = typeof current === 'string' ? current : current.route;
+  const params = typeof current === 'string' ? {} : (current.params || {});
+  const navigation = {
+    go: (next, params = {}) => setStack((current) => [...current, { route: next, params }]),
+    back: () => setStack((current) => current.length > 1 ? current.slice(0, -1) : ['dashboard']),
+    home: () => setStack(['dashboard']),
+    start: () => setStack(['home']),
+  };
+
+  if (route === 'home') return <HomeScreen
+    hasVisitedBefore={hasVisitedBefore}
+    onStartTutorial={() => navigation.go('tutorial')}
+    onEnterApp={() => navigation.go('dashboard')}
+  />;
+
+  const screens = {
+    tutorial: <TutorialScreen navigation={navigation} onComplete={onTutorialComplete} />,
+    dashboard: <DashboardScreen navigation={navigation} />,
+    profile: <ProfileScreen navigation={navigation} />,
+    purchase: <PurchaseScreen navigation={navigation} />,
+    options: <PaymentOptionsScreen navigation={navigation} />,
+    detail: <OptionDetailScreen navigation={navigation} />,
+    result: <ResultScreen navigation={navigation} initialPurchaseId={params.purchaseId} />,
+    learn: <LearnScreen navigation={navigation} />,
+    faq: <FAQScreen navigation={navigation} />,
+    settings: <SettingsScreen navigation={navigation} />,
+  };
+  return screens[route] || <DashboardScreen navigation={navigation} />;
+}

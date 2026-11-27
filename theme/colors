@@ -1,0 +1,10 @@
+// Paleta aprobada por el equipo. Esta pantalla usa solo una parte de ella.
+export const COLORS = {
+  background: '#FFF0FF',
+  softPurple: '#DBB6EE',
+  purple: '#B57EDC',
+  deepPurple: '#7F4CA5',
+  ink: '#4B1C71',
+  surface: '#FFFFFF',
+  white: '#FFFFFF',
+};

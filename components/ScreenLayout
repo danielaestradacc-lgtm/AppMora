@@ -1,0 +1,35 @@
+// components/ScreenLayout.js
+// Marco compartido: título, regreso, acceso al menú y contenido desplazable.
+// HomeScreen carga y registra Limelight al iniciar; aquí solo se aplica a los títulos.
+import AccessibleText from './AccessibleText';
+import React from 'react';
+import { SafeAreaView, ScrollView, StyleSheet, Text as NativeText, View } from 'react-native';
+import PrimaryButton from './PrimaryButton';
+import { COLORS } from '../theme/colors';
+import { useMora } from '../context/MoraStore';
+
+export default function ScreenLayout({ title, navigation, children }) {
+  const { profile } = useMora();
+  const accessibility = profile?.accessibility || {};
+  const highContrast = Boolean(accessibility.highContrast);
+  return <SafeAreaView style={[styles.safe, highContrast && styles.highContrastSafe]}>
+    <ScrollView contentContainerStyle={styles.content}>
+      <AccessibleText accessibilityRole="header" style={[styles.title, highContrast && styles.highContrastText]}>{title}</AccessibleText>
+      <View style={styles.nav}>
+        <PrimaryButton label="Volver" variant="secondary" onPress={navigation.back} />
+        <PrimaryButton label="Menú" variant="secondary" onPress={navigation.home} />
+        <PrimaryButton label="⌂ Inicio" variant="secondary" onPress={navigation.start} />
+      </View>
+      <View style={styles.body}>{children}</View>
+    </ScrollView>
+  </SafeAreaView>;
+}
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: COLORS.background },
+  content: { flexGrow: 1, padding: 18, gap: 16 },
+  title: { color: COLORS.ink, fontSize: 30, lineHeight: 38, fontFamily: 'Limelight', fontWeight: '400' },
+  nav: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  body: { gap: 14, paddingBottom: 20 },
+  highContrastSafe: { backgroundColor: '#FFFFFF' },
+  highContrastText: { color: '#111111' },
+});

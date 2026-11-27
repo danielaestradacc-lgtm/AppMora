@@ -1,0 +1,15 @@
+// Textos de la bienvenida en un solo lugar para facilitar revisiones de copy.
+export const HOME_COPY = {
+  brand: 'Mora',
+  slogan: 'Paga todas tus moras sin demora',
+  welcomeTitle: 'Te damos la bienvenida',
+  returningTitle: 'Qué bueno verte de nuevo',
+  description:
+    'Entiende y compara la información de tus opciones de pago para una compra.',
+  boundary:
+    'Mora organiza los datos que ingresas. No verifica las ofertas ni decide por ti.',
+  firstVisitPrimary: 'Iniciar tutorial',
+  firstVisitSecondary: 'Ir directamente a la aplicación',
+  returningPrimary: 'Entrar a la aplicación',
+  returningSecondary: 'Ver el tutorial nuevamente',
+};

@@ -1,0 +1,22 @@
+// Campo de texto compartido: adapta tamaño y contraste a las preferencias de Mora.
+import React from 'react';
+import { TextInput as NativeTextInput, StyleSheet } from 'react-native';
+import { useMora } from '../context/MoraStore';
+
+export default function AccessibleTextInput({ style, ...props }) {
+  const { profile } = useMora();
+  const settings = profile?.accessibility || {};
+  const multiplier = settings.fontSize === 'large' ? 1.2 : settings.fontSize === 'small' ? 0.9 : 1;
+  const flattened = StyleSheet.flatten(style) || {};
+  return (
+    <NativeTextInput
+      {...props}
+      allowFontScaling
+      style={[
+        style,
+        multiplier !== 1 && flattened.fontSize ? { fontSize: flattened.fontSize * multiplier } : null,
+        settings.highContrast && { color: '#111111', backgroundColor: '#FFFFFF', borderColor: '#111111' },
+      ]}
+    />
+  );
+}

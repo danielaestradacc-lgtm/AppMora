@@ -1,0 +1,174 @@
+import React from 'react';
+import {
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Image,
+  View,
+} from 'react-native';
+import { useFonts } from 'expo-font';
+
+import AccessibleText from '../components/AccessibleText';
+import PrimaryButton from '../components/PrimaryButton';
+import { HOME_COPY } from '../data/content';
+import { COLORS } from '../theme/colors';
+
+export default function HomeScreen({
+  hasVisitedBefore = false,
+  onStartTutorial,
+  onEnterApp,
+}) {
+  const [fontsLoaded] = useFonts({
+    Limelight: require('../assets/fonts/Limelight-Regular.ttf'),
+  });
+
+  const primaryLabel = hasVisitedBefore
+    ? HOME_COPY.returningPrimary
+    : HOME_COPY.firstVisitPrimary;
+
+  const secondaryLabel = hasVisitedBefore
+    ? HOME_COPY.returningSecondary
+    : HOME_COPY.firstVisitSecondary;
+
+  const primaryAction = hasVisitedBefore
+    ? onEnterApp
+    : onStartTutorial;
+
+  const secondaryAction = hasVisitedBefore
+    ? onStartTutorial
+    : onEnterApp;
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        <View style={styles.card}>
+          <AccessibleText
+            style={[styles.brand, fontsLoaded && styles.brandLimelight]}
+            accessibilityRole="header"
+          >
+            {HOME_COPY.brand}
+          </AccessibleText>
+
+          <View style={styles.headingGroup}>
+            <AccessibleText
+              style={styles.title}
+              accessibilityRole="header"
+            >
+              {hasVisitedBefore
+                ? HOME_COPY.returningTitle
+                : HOME_COPY.welcomeTitle}
+            </AccessibleText>
+
+            <AccessibleText style={styles.slogan}>
+              {HOME_COPY.slogan}
+            </AccessibleText>
+          </View>
+
+          <View style={styles.mascotSpace}>
+            <Image
+              source={require('../assets/mora_inicio.png')}
+              style={styles.mascotImage}
+              resizeMode="contain"
+              accessible
+              accessibilityLabel="Ilustración de bienvenida de Mora"
+            />
+          </View>
+
+          <View style={styles.actions}>
+            <PrimaryButton
+              label={primaryLabel}
+              onPress={primaryAction}
+            />
+
+            <PrimaryButton
+              label={secondaryLabel}
+              onPress={secondaryAction}
+              variant="secondary"
+            />
+          </View>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+
+  scrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 18,
+    paddingVertical: 20,
+  },
+
+  card: {
+    width: '100%',
+    maxWidth: 500,
+    minHeight: 520,
+    alignSelf: 'center',
+    paddingHorizontal: 24,
+    paddingVertical: 24,
+    justifyContent: 'space-between',
+    borderRadius: 26,
+    backgroundColor: COLORS.surface,
+  },
+
+  brand: {
+    color: COLORS.ink,
+    fontSize: 70,
+    lineHeight: 58,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+
+  brandLimelight: {
+    fontFamily: 'Limelight',
+    fontWeight: '400',
+  },
+
+  headingGroup: {
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 16,
+  },
+
+  title: {
+    color: COLORS.ink,
+    fontSize: 22,
+    lineHeight: 30,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+
+  slogan: {
+    color: COLORS.deepPurple,
+    fontSize: 21,
+    lineHeight: 29,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+
+  mascotSpace: {
+    flex: 1,
+    minHeight: 150,
+    maxHeight: 260,
+    marginVertical: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  mascotImage: {
+    width: '100%',
+    height: '100%',
+    maxWidth: 420,
+  },
+
+  actions: {
+    gap: 14,
+    marginTop: 8,
+  },
+});

@@ -1,0 +1,259 @@
+// Resultados calculados y comparación visual de las modalidades de una compra.
+import AccessibleText from '../components/AccessibleText';
+import React, { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import ScreenLayout from '../components/ScreenLayout';
+import { PAYMENT_METHODS } from '../data/paymentMethods';
+import { COLORS } from '../theme/colors';
+import { useMora } from '../context/MoraStore';
+import { calculatePaymentOption, formatCOP } from '../utils/financialCalculations';
+
+const BAR_COLORS = ['#7F4CA5', '#287A8A', '#D18A32', '#4B8B58', '#B44F72'];
+
+const ASSUMPTION_LABELS = {
+  installmentCount: 'Número de cuotas', monthlyRate: 'Interés mensual',
+  interestType: 'Forma de calcular intereses', fixedMonthlyPayment: 'Cuota mensual ingresada',
+  amortizationPercent: 'Porcentaje de amortización sobre el valor inicial', minimumFloor: 'Valor base del pago mínimo',
+  managementFee: 'Cobro mensual por manejo', cardMode: 'Forma de pago con tarjeta', loanMode: 'Forma de definir la cuota', loanKind: 'Tipo de préstamo',
+};
+const ASSUMPTION_VALUES = {
+  simple: 'Sobre el capital inicial', compound: 'Sobre el saldo pendiente (cuota fija)',
+  calculated_payment: 'Mora calcula la cuota', entered_payment: 'Cuota ingresada por el usuario',
+  revolving: 'Pago mínimo de la tarjeta', deferred: 'Compra dividida en cuotas', formal: 'Préstamo de una entidad', informal: 'Préstamo informal / acuerdo personal',
+};
+function formatAssumption(key, value) {
+  const label = ASSUMPTION_LABELS[key] || key;
+  const display = ASSUMPTION_VALUES[value] || (key.toLowerCase().includes('rate') || key.toLowerCase().includes('percent') ? `${value}%` : value);
+  return `${label}: ${display}`;
+}
+
+function getPeriodAmount(result, period) {
+  if (!result.complete) return null;
+  const payments = Array.isArray(result.schedule) && result.schedule.length
+    ? result.schedule.map((row) => Number(row.payment) || 0)
+    : Array.from({ length: Math.max(0, Number(result.months) || 0) }, () => Number(result.monthlyPayment) || 0);
+  if (!payments.length) return null;
+  if (period === 'daily') return result.methodId === 'cash_full' ? payments[0] : payments[0] / 30;
+  if (period === 'weekly') return result.methodId === 'cash_full' ? payments[0] : payments[0] * 7 / 30;
+  if (period === 'monthly') return payments[0];
+  return payments.slice(0, 12).reduce((sum, payment) => sum + payment, 0);
+}
+
+function BudgetChart({ title, description, period, budget, extraMargin, methods, helpVisible, onToggleHelp }) {
+  const budgetValue = budget === '' || budget === undefined || budget === null
+    ? null : Number(String(budget).replace(',', '.'));
+  const marginValue = Math.max(0, Number(String(extraMargin ?? '0').replace(',', '.')) || 0);
+  const values = methods.map(({ result }) => getPeriodAmount(result, period));
+  const validValues = values.filter((value) => Number.isFinite(value) && value >= 0);
+  const maxValue = Math.max(1, ...validValues);
+  const hasBudget = Number.isFinite(budgetValue) && budgetValue >= 0;
+  const redLimit = hasBudget ? budgetValue + marginValue : null;
+  const orangePosition = hasBudget ? (budgetValue / maxValue) * 100 : null;
+  const redPosition = hasBudget && marginValue > 0 ? (redLimit / maxValue) * 100 : null;
+  const showOrangeLine = hasBudget && orangePosition >= 0 && orangePosition <= 100;
+  const showRedLine = hasBudget && marginValue > 0 && redPosition >= 0 && redPosition <= 100;
+
+  return (
+    <View style={styles.chartSection}>
+      <AccessibleText style={styles.chartTitle}>{title}</AccessibleText>
+      {hasBudget ? (
+        <View style={styles.thresholdLegend}>
+          <View style={styles.thresholdLegendItem}>
+            <View style={[styles.thresholdSwatch, styles.orangeThreshold]} />
+            <AccessibleText style={styles.thresholdLegendText}>Presupuesto: {formatCOP(budgetValue)}</AccessibleText>
+          </View>
+          {marginValue > 0 ? (
+            <View style={styles.thresholdLegendItem}>
+              <View style={[styles.thresholdSwatch, styles.redThreshold]} />
+              <AccessibleText style={styles.thresholdLegendText}>Presupuesto + margen: {formatCOP(redLimit)}</AccessibleText>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+      {methods.map(({ definition, result }, index) => {
+        const amount = values[index];
+        const valid = Number.isFinite(amount) && amount >= 0;
+        return (
+          <View key={`${period}-${definition.id}`} style={styles.chartItem}>
+            <View style={styles.chartHeader}>
+              <AccessibleText style={styles.chartMethod}>{definition.icon} {definition.name}</AccessibleText>
+              <AccessibleText style={styles.chartAmount}>{valid ? formatCOP(amount) : 'Sin cálculo'}</AccessibleText>
+            </View>
+            <View style={styles.barTrack}>
+              <View style={[styles.bar, { width: `${valid ? Math.max(1, amount / maxValue * 100) : 0}%`, backgroundColor: BAR_COLORS[index % BAR_COLORS.length] }]} />
+              {valid && showOrangeLine ? <View pointerEvents="none" style={[styles.thresholdLine, styles.orangeThreshold, { left: `${orangePosition}%` }]} /> : null}
+              {valid && showRedLine ? <View pointerEvents="none" style={[styles.thresholdLine, styles.redThreshold, { left: `${redPosition}%` }]} /> : null}
+            </View>
+          </View>
+        );
+      })}
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: Boolean(helpVisible) }} onPress={onToggleHelp} style={styles.chartHelpButton}>
+        <AccessibleText style={styles.chartHelpButtonText}>{helpVisible ? 'Ocultar explicación  ˄' : '¿Qué muestra esta gráfica?  ˅'}</AccessibleText>
+      </Pressable>
+      {helpVisible ? <View style={styles.chartHelpBox}>
+        <AccessibleText style={styles.explainText}>{description}</AccessibleText>
+        <AccessibleText style={styles.explainText}>La barra muestra el pago estimado. La línea amarilla marca tu presupuesto y la roja marca el presupuesto más el margen extra.</AccessibleText>
+        <AccessibleText style={styles.explainText}>La barra más larga representa el valor más alto de esta gráfica. Escala: 100% = {formatCOP(maxValue)}.</AccessibleText>
+        {!hasBudget ? <AccessibleText style={styles.explainText}>Agrega un presupuesto en Perfil para ver las líneas de referencia.</AccessibleText> : null}
+        {methods.map(({ definition, result }, index) => {
+          const amount = values[index];
+          if (!Number.isFinite(amount) || amount < 0) return null;
+          if (!hasBudget || amount <= budgetValue) return null;
+          return <AccessibleText key={`alert-${period}-${definition.id}`} style={styles.explainText}>{definition.name}: supera tu presupuesto por {formatCOP(amount - budgetValue)}{marginValue > 0 && amount > redLimit ? ` y supera el presupuesto más el margen por ${formatCOP(amount - redLimit)}` : ''}.</AccessibleText>;
+        })}
+        {methods.some(({ result }) => !result.complete) ? <AccessibleText style={styles.explainText}>Si una modalidad no tiene cálculo completo, revisa los datos que ingresaste en Mis opciones.</AccessibleText> : null}
+      </View> : null}
+    </View>
+  );
+}
+
+export default function ResultScreen({ navigation, initialPurchaseId }) {
+  const { profile, purchases } = useMora();
+  const [selectedPurchaseId, setSelectedPurchaseId] = useState(initialPurchaseId || null);
+  const [showCalculationHelp, setShowCalculationHelp] = useState({});
+  const [showChartHelp, setShowChartHelp] = useState({});
+  const [showScopeHelp, setShowScopeHelp] = useState(false);
+  const [selectedChartPeriod, setSelectedChartPeriod] = useState('daily');
+  const userName = profile?.name?.trim();
+  const selectedPurchase = purchases.find((item) => item.id === selectedPurchaseId);
+
+  useEffect(() => {
+    if (initialPurchaseId && purchases.some((item) => item.id === initialPurchaseId)) {
+      setSelectedPurchaseId(initialPurchaseId);
+    }
+  }, [initialPurchaseId, purchases]);
+
+  useEffect(() => {
+    if (!selectedPurchaseId && purchases.length) setSelectedPurchaseId(purchases[0].id);
+    if (selectedPurchaseId && !purchases.some((item) => item.id === selectedPurchaseId)) {
+      setSelectedPurchaseId(purchases[0]?.id || null);
+    }
+  }, [purchases, selectedPurchaseId]);
+
+  const budgets = profile?.budgets || {};
+  const methods = (selectedPurchase?.options || []).map((option) => {
+    const definition = PAYMENT_METHODS.find((item) => item.id === option.methodId);
+    return definition ? { option, definition, result: calculatePaymentOption(selectedPurchase, option) } : null;
+  }).filter(Boolean);
+
+  return <ScreenLayout title="Resultados" navigation={navigation}>
+    <View style={styles.greetingCard}>
+      <AccessibleText style={styles.greeting}>¡Hola, {userName || 'qué bueno verte'}!</AccessibleText>
+      <AccessibleText style={styles.greetingText}>Elige una compra para ver cuánto pagarías con cada forma de pago.</AccessibleText>
+      <Pressable accessibilityRole="button" onPress={() => navigation.go('profile')} style={styles.editProfileButton}>
+        <AccessibleText style={styles.editProfileButtonText}>Editar perfil  ›</AccessibleText>
+      </Pressable>
+    </View>
+    <View style={styles.section}>
+      <AccessibleText style={styles.sectionTitle}>1. ¿Qué compra quieres revisar?</AccessibleText>
+      {!purchases.length ? <AccessibleText style={styles.description}>Todavía no hay compras guardadas. Agrega una en Mis deseos de compra para comenzar.</AccessibleText> : purchases.map((purchase) => <Pressable key={purchase.id} onPress={() => setSelectedPurchaseId(purchase.id)} style={[styles.purchaseCard, selectedPurchaseId === purchase.id && styles.purchaseSelected]}><AccessibleText style={styles.methodName}>{purchase.icon || '🛍️'} {purchase.name}</AccessibleText><AccessibleText style={styles.description}>{formatCOP(Number(purchase.amount) || 0)} · {purchase.purchased ? 'Ya comprada' : 'Pendiente'}</AccessibleText><AccessibleText style={styles.value}>{selectedPurchaseId === purchase.id ? 'Seleccionada ✓' : 'Toca para elegir'}</AccessibleText></Pressable>)}
+    </View>
+    {selectedPurchase ? <>
+      <View style={styles.section}>
+        <AccessibleText style={styles.sectionTitle}>2. Resultados de {selectedPurchase.name}</AccessibleText>
+        {!methods.length ? <AccessibleText style={styles.description}>Todavía no has configurado formas de pago para esta compra. Ve a Mis opciones para seleccionarlas.</AccessibleText> : methods.map(({ option, definition, result }) => {
+          const expanded = Boolean(showCalculationHelp[option.id]);
+          return <View key={option.id} style={styles.methodCard}>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setShowCalculationHelp((current) => ({ ...current, [option.id]: !current[option.id] }))} style={styles.resultSummary}>
+              <View style={styles.resultSummaryText}>
+                <AccessibleText style={styles.methodName}>{definition.icon} {definition.name}</AccessibleText>
+                <AccessibleText style={styles.resultTotalLabel}>{result.complete ? 'Total estimado' : 'Total parcial'}</AccessibleText>
+                <AccessibleText style={styles.resultTotal}>{formatCOP(result.complete ? result.totalPaid : result.totalPaid)}</AccessibleText>
+              </View>
+              <AccessibleText style={styles.expandArrow}>{expanded ? '⌃' : '⌄'}</AccessibleText>
+            </Pressable>
+            {expanded ? <View style={styles.resultDetails}>
+              <View style={styles.metricRow}><AccessibleText style={styles.metricLabel}>{definition.id === 'cash_full' ? 'Pago único' : 'Cuota mensual'}</AccessibleText><AccessibleText style={styles.metricValue}>{formatCOP(result.monthlyPayment)}</AccessibleText></View>
+              <View style={styles.metricRow}><AccessibleText style={styles.metricLabel}>Duración estimada</AccessibleText><AccessibleText style={styles.metricValue}>{result.months ? `${result.months} mes(es)` : '—'}</AccessibleText></View>
+              {result.complete && result.interestTotal !== null ? <View style={styles.metricRow}><AccessibleText style={styles.metricLabel}>Intereses estimados</AccessibleText><AccessibleText style={styles.metricValue}>{formatCOP(result.interestTotal)}</AccessibleText></View> : null}
+              {result.complete && result.feesTotal !== null ? <View style={styles.metricRow}><AccessibleText style={styles.metricLabel}>Cargos ingresados</AccessibleText><AccessibleText style={styles.metricValue}>{formatCOP(result.feesTotal)}</AccessibleText></View> : null}
+              <AccessibleText style={styles.note}>{result.note}</AccessibleText>
+              <AccessibleText style={styles.explainText}>El cálculo usa el precio de esta compra y los datos que ingresaste para esta forma de pago. No incluye cargos que no hayas escrito.</AccessibleText>
+              {Object.entries(option.formData || {}).filter(([, value]) => value !== '' && value !== null && value !== undefined).map(([key, value]) => <AccessibleText key={key} style={styles.explainText}>{formatAssumption(key, value)}</AccessibleText>)}
+              {result.schedule.length > 0 ? <View style={styles.schedule}><AccessibleText style={styles.scheduleTitle}>Detalle de pagos</AccessibleText>{result.schedule.slice(0, 12).map((row) => <View key={row.month} style={styles.scheduleRow}><AccessibleText style={styles.scheduleText}>Mes {row.month}</AccessibleText><AccessibleText style={styles.scheduleText}>Interés: {formatCOP(row.interest)}</AccessibleText><AccessibleText style={styles.scheduleText}>Capital: {formatCOP(row.capital)}</AccessibleText><AccessibleText style={styles.scheduleText}>Saldo: {formatCOP(row.closingBalance)}</AccessibleText></View>)}{result.schedule.length > 12 ? <AccessibleText style={styles.note}>Se muestran los primeros 12 meses de {result.schedule.length}.</AccessibleText> : null}</View> : null}
+              {!result.complete ? <AccessibleText style={styles.warning}>Revisa los datos de esta forma de pago. El cálculo no está completo.</AccessibleText> : null}
+            </View> : null}
+          </View>;
+        })}
+      </View>
+      {methods.length ? <View style={styles.section}>
+        <AccessibleText style={styles.sectionTitle}>3. Compara los gastos</AccessibleText>
+        <AccessibleText style={styles.description}>Elige el periodo que quieres comparar. Solo se mostrará una gráfica a la vez.</AccessibleText>
+        <View style={styles.periodChoices}>
+          {[['daily', 'Diario'], ['weekly', 'Semanal'], ['monthly', 'Mensual'], ['annual', 'Anual']].map(([period, label]) => (
+            <Pressable key={period} accessibilityRole="button" accessibilityState={{ selected: selectedChartPeriod === period }} onPress={() => setSelectedChartPeriod(period)} style={[styles.periodChoice, selectedChartPeriod === period && styles.periodChoiceSelected]}>
+              <AccessibleText style={[styles.periodChoiceText, selectedChartPeriod === period && styles.periodChoiceTextSelected]}>{label}</AccessibleText>
+            </Pressable>
+          ))}
+        </View>
+        {selectedChartPeriod === 'daily' ? <BudgetChart title="Gasto diario" description="Promedio diario del primer mes. El pago de contado aparece como un pago único." period="daily" budget={budgets.daily} extraMargin={profile?.extraMargins?.daily ?? (Number(profile?.extraMargin || 0) / 30)} methods={methods} helpVisible={Boolean(showChartHelp.daily)} onToggleHelp={() => setShowChartHelp((current) => ({ ...current, daily: !current.daily }))} /> : null}
+        {selectedChartPeriod === 'weekly' ? <BudgetChart title="Gasto semanal" description="Estimación de siete días basada en el pago mensual dividido proporcionalmente entre 30 días. El pago de contado aparece como un pago único." period="weekly" budget={budgets.weekly} extraMargin={profile?.extraMargins?.weekly ?? (Number(profile?.extraMargin || 0) / 30 * 7)} methods={methods} helpVisible={Boolean(showChartHelp.weekly)} onToggleHelp={() => setShowChartHelp((current) => ({ ...current, weekly: !current.weekly }))} /> : null}
+        {selectedChartPeriod === 'monthly' ? <BudgetChart title="Gasto mensual" description="Pago estimado durante el primer mes de pagos." period="monthly" budget={budgets.monthly} extraMargin={profile?.extraMargins?.monthly ?? profile?.extraMargin} methods={methods} helpVisible={Boolean(showChartHelp.monthly)} onToggleHelp={() => setShowChartHelp((current) => ({ ...current, monthly: !current.monthly }))} /> : null}
+        {selectedChartPeriod === 'annual' ? <BudgetChart title="Gasto anual" description="Suma de los pagos de los primeros 12 meses. Si terminas antes, cuenta solo los pagos restantes." period="annual" budget={budgets.annual} extraMargin={profile?.extraMargins?.annual ?? (Number(profile?.extraMargin || 0) * 12)} methods={methods} helpVisible={Boolean(showChartHelp.annual)} onToggleHelp={() => setShowChartHelp((current) => ({ ...current, annual: !current.annual }))} /> : null}
+      </View> : null}
+    </> : null}
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded: showScopeHelp }} onPress={() => setShowScopeHelp((value) => !value)} style={styles.scopeButton}>
+      <AccessibleText style={styles.chartHelpButtonText}>{showScopeHelp ? 'Ocultar información sobre los cálculos  ˄' : 'Sobre estos cálculos  ˅'}</AccessibleText>
+    </Pressable>
+    {showScopeHelp ? <View style={styles.chartHelpBox}><AccessibleText style={styles.explainText}>Son simulaciones educativas basadas en los datos que ingresaste. No incluyen seguros, impuestos ni cargos que no hayas registrado. Las alertas comparan el pago con tu presupuesto, pero no determinan por sí solas si puedes asumir una deuda. Algunos cálculos usan modelos simplificados.</AccessibleText></View> : null}
+  </ScreenLayout>;
+}
+
+const styles = StyleSheet.create({
+  greetingCard: { gap: 8, padding: 16, borderRadius: 16, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.softPurple },
+  greeting: { color: COLORS.ink, fontSize: 31, lineHeight: 40, fontFamily: 'Limelight', fontWeight: '400' },
+  greetingText: { color: COLORS.ink, fontSize: 17, lineHeight: 26 },
+  section: { gap: 12, padding: 16, borderRadius: 14, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.softPurple },
+  sectionTitle: { color: COLORS.ink, fontSize: 20, lineHeight: 26, fontWeight: '700' },
+  description: { color: COLORS.ink, fontSize: 14, lineHeight: 21 },
+  methodCard: { gap: 8, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: COLORS.softPurple, backgroundColor: COLORS.white },
+  methodHeading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  icon: { fontSize: 24 },
+  methodName: { flex: 1, color: COLORS.deepPurple, fontSize: 15, lineHeight: 21, fontWeight: '700' },
+  value: { color: COLORS.deepPurple, fontSize: 14, fontWeight: '700' },
+  purchaseCard: { gap: 5, padding: 13, borderRadius: 11, borderWidth: 1, borderColor: COLORS.softPurple, backgroundColor: COLORS.white },
+  purchaseSelected: { borderWidth: 2, borderColor: COLORS.deepPurple, backgroundColor: '#F6EAFB' },
+  metricRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  metricLabel: { color: COLORS.ink, fontSize: 14, flex: 1 },
+  metricValue: { color: COLORS.deepPurple, fontWeight: '700', textAlign: 'right' },
+  note: { color: COLORS.ink, fontSize: 12, lineHeight: 18 },
+  schedule: { marginTop: 5, paddingTop: 9, borderTopWidth: 1, borderColor: COLORS.softPurple, gap: 6 },
+  scheduleTitle: { color: COLORS.ink, fontWeight: '700' },
+  scheduleRow: { paddingVertical: 6, borderBottomWidth: 1, borderColor: '#EEE2F3', gap: 2 },
+  scheduleText: { color: COLORS.ink, fontSize: 12 },
+  warning: { color: '#9B3D36', fontSize: 13, fontWeight: '700' },
+  explainText: { color: '#382B1A', fontSize: 14, lineHeight: 21 },
+  chartSection: { gap: 10, paddingTop: 10 },
+  chartTitle: { color: COLORS.deepPurple, fontSize: 17, fontWeight: '700' },
+  periodChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  periodChoice: { paddingVertical: 9, paddingHorizontal: 13, borderRadius: 10, borderWidth: 1, borderColor: COLORS.softPurple, backgroundColor: COLORS.white },
+  periodChoiceSelected: { backgroundColor: COLORS.deepPurple, borderColor: COLORS.deepPurple },
+  periodChoiceText: { color: COLORS.deepPurple, fontSize: 14, fontWeight: '700' },
+  periodChoiceTextSelected: { color: COLORS.white },
+  chartItem: { gap: 6, paddingVertical: 9 },
+  chartHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  chartMethod: { color: COLORS.ink, fontSize: 14, fontWeight: '700', flex: 1 },
+  chartAmount: { color: COLORS.deepPurple, fontSize: 14, fontWeight: '700' },
+  barTrack: { height: 25, borderRadius: 10, backgroundColor: '#F0E8F4', overflow: 'hidden', justifyContent: 'center' },
+  bar: { height: '100%', borderRadius: 10 },
+  thresholdLegend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingVertical: 4 },
+  thresholdLegendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  thresholdSwatch: { width: 4, height: 16, borderRadius: 2 },
+  thresholdLegendText: { color: COLORS.ink, fontSize: 12, fontWeight: '700' },
+  thresholdLine: { position: 'absolute', top: 0, bottom: 0, width: 3, marginLeft: -1.5, zIndex: 2 },
+  orangeThreshold: { backgroundColor: '#E9A23B' },
+  redThreshold: { backgroundColor: '#D92D20' },
+
+  editProfileButton: { alignSelf: 'flex-start', minHeight: 38, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 10, backgroundColor: '#F3E8F8' },
+  editProfileButtonText: { color: COLORS.deepPurple, fontSize: 14, fontWeight: '700' },
+  resultSummary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  resultSummaryText: { flex: 1, gap: 4 },
+  resultTotalLabel: { color: COLORS.ink, fontSize: 13 },
+  resultTotal: { color: COLORS.deepPurple, fontSize: 25, lineHeight: 32, fontWeight: '800' },
+  expandArrow: { color: COLORS.deepPurple, fontSize: 30, fontWeight: '800', paddingHorizontal: 8 },
+  resultDetails: { gap: 9, paddingTop: 10, borderTopWidth: 1, borderTopColor: COLORS.softPurple },
+  chartHelpButton: { minHeight: 42, justifyContent: 'center', alignSelf: 'flex-start', paddingHorizontal: 10, borderRadius: 10, backgroundColor: '#F3E8F8' },
+  chartHelpButtonText: { color: COLORS.deepPurple, fontSize: 14, fontWeight: '700' },
+  chartHelpBox: { padding: 12, borderRadius: 10, backgroundColor: '#FFF9E9', borderWidth: 1, borderColor: '#D9B66D', gap: 7 },
+  scopeButton: { minHeight: 42, justifyContent: 'center', alignSelf: 'flex-start', paddingHorizontal: 10, borderRadius: 10, backgroundColor: '#F3E8F8' },
+});
